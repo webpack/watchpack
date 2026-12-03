@@ -55,7 +55,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.2",
     "eslint": "^9.39.5",
-    "eslint-config-webpack": "^4.15.0",
+    "eslint-config-webpack": "^5.1.1",
     "jest": "^30.5.2",
     "prettier": "^3.9.10",
     "tinybench": "^6.2.2",
