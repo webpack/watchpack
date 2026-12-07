@@ -5,6 +5,12 @@ name: Compare with chokidar
 on:
   push:
     branches: [claude/compare-chokidar-179666217219159]
+    paths:
+      [
+        benchmark/compare/run.mjs,
+        benchmark/compare/scenario.mjs,
+        benchmark/compare/package-lock.json,
+      ]
   workflow_dispatch:
 
 permissions:
