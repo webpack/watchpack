@@ -1,0 +1,32 @@
+# Temporary: where watchpack spends time on Linux, macOS and Windows.
+name: Profile watchpack phases
+
+on:
+  push:
+    branches: [claude/compare-chokidar-179666217219159]
+    paths:
+      [
+        benchmark/compare/profile-phase.mjs,
+        .github/workflows/compare-profile.yml,
+      ]
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+      - run: npm ci --ignore-scripts
+      - name: profile
+        shell: bash
+        run: node benchmark/compare/profile-phase.mjs | tee -a "$GITHUB_STEP_SUMMARY"
