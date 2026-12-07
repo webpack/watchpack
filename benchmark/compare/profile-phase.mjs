@@ -8,6 +8,18 @@ import path from "path";
 import { performance } from "perf_hooks";
 
 const require = createRequire(import.meta.url);
+// count lstat results by error code, e.g. EBUSY that watchpack retries
+const gfs = require("../../node_modules/graceful-fs");
+const lstatCodes = new Map();
+const { lstat } = gfs;
+gfs.lstat = (target, ...rest) => {
+	const callback = rest.pop();
+	lstat(target, ...rest, (err, stats) => {
+		const code = err ? err.code : "ok";
+		lstatCodes.set(code, (lstatCodes.get(code) || 0) + 1);
+		callback(err, stats);
+	});
+};
 const Watchpack = require("../../lib/index.js");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "wp-prof-"));
@@ -73,6 +85,7 @@ const summarize = (title, profile, ms, cpu) => {
 };
 
 const phase = async (title, run) => {
+	lstatCodes.clear();
 	const c0 = process.cpuUsage();
 	const t0 = performance.now();
 	await post("Profiler.start");
@@ -80,6 +93,10 @@ const phase = async (title, run) => {
 	const { profile } = await post("Profiler.stop");
 	const c = process.cpuUsage(c0);
 	summarize(title, profile, performance.now() - t0, (c.user + c.system) / 1000);
+	console.log(
+		`\nlstat results (WATCHPACK_RETRIES=${process.env.WATCHPACK_RETRIES || "default"}): ${JSON.stringify(Object.fromEntries(lstatCodes))}`,
+	);
+	lstatCodes.clear();
 };
 
 const ready = (w) =>
