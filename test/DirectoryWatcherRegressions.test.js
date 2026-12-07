@@ -233,6 +233,16 @@ describe("DirectoryWatcher", () => {
 		expect(dw._symlinkTargetWatchers.size).toBe(0);
 	});
 
+	it("should complete a symlink resolution when closed meanwhile", (done) => {
+		const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
+		const w = dw.watch(fixtures);
+		dw.resolveSymlink(path.join(fixtures, "link"), (kind) => {
+			expect(kind).toBe("stale");
+			done();
+		});
+		w.close();
+	});
+
 	if (IS_LINUX && !FORCES_POLLING) {
 		it("should not report existing NFD names as removed (SYQZKV9I)", (done) => {
 			const name = "café";
@@ -501,6 +511,39 @@ describe("Watchpack with DirectoryWatcher", () => {
 				w.watch([], [dir], Date.now());
 				testHelper.tick(1000, () => {
 					testHelper.file(path.join("tree", "inner"));
+					testHelper.tick(1000, () => {
+						expect(changes).toContain(path.join(dir, "link", "inner"));
+						w.close();
+						done();
+					});
+				});
+			});
+		}
+
+		if (IS_LINUX) {
+			it("should follow a link into a directory named like the watched one in other case", (done) => {
+				testHelper.dir("Tree");
+				// `tree` is not `Tree` on a case-sensitive file system
+				testHelper.dir("tree");
+				testHelper.dir(path.join("tree", "pkg"));
+				testHelper.file(path.join("tree", "pkg", "inner"));
+				const dir = path.join(fixtures, "Tree");
+				fs.symlinkSync(
+					path.join(fixtures, "tree", "pkg"),
+					path.join(dir, "link"),
+					"dir",
+				);
+				const w = new Watchpack({
+					aggregateTimeout: 100,
+					followSymlinks: true,
+				});
+				/** @type {string[]} */
+				const changes = [];
+				w.on("change", (file) => changes.push(file));
+				w.watch([], [dir], Date.now());
+				testHelper.tick(1000, () => {
+					changes.length = 0;
+					testHelper.file(path.join("tree", "pkg", "inner"));
 					testHelper.tick(1000, () => {
 						expect(changes).toContain(path.join(dir, "link", "inner"));
 						w.close();
