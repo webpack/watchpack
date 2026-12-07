@@ -41,6 +41,16 @@ describe("globToRegExp", () => {
 		expect(regexp.test("/work/{,c")).toBe(true);
 	});
 
+	it("should not start a character class at an escaped bracket", () => {
+		const regexp = ignoredRegExp(String.raw`/work/\[{a,b}`);
+		expect(regexp.test("/work/[a")).toBe(true);
+		expect(regexp.test("/work/[b")).toBe(true);
+		// an escaped closing bracket does not end the class
+		const inClass = ignoredRegExp(String.raw`/w/[\]{]x`);
+		expect(inClass.test("/w/]x")).toBe(true);
+		expect(inClass.test("/w/{x")).toBe(true);
+	});
+
 	it("should match repeated globstars before a brace group in linear time", () => {
 		const regexp = new RegExp(`^${globToRegExp("**/**/{x,y}")}$`);
 		expect(globToRegExp("**/**/{x,y}")).toBe(globToRegExp("**/{x,y}"));
