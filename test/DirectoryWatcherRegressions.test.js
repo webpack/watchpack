@@ -442,6 +442,74 @@ describe("Watchpack with DirectoryWatcher", () => {
 			});
 		});
 
+		it("should hand over to a link still there when two are removed together", (done) => {
+			testHelper.dir("dir");
+			testHelper.dir("target");
+			testHelper.file(path.join("target", "inner"));
+			const dir = path.join(fixtures, "dir");
+			const names = ["link1", "link2", "link3"];
+			for (const name of names) {
+				fs.symlinkSync(
+					path.join(fixtures, "target"),
+					path.join(dir, name),
+					"dir",
+				);
+			}
+			const w = new Watchpack({ aggregateTimeout: 100, followSymlinks: true });
+			/** @type {string[]} */
+			const changes = [];
+			w.on("change", (file) => changes.push(file));
+			w.watch([], [dir], Date.now());
+			testHelper.tick(1000, () => {
+				const dw = /** @type {import("../lib/index").DirectoryWatcher} */ (
+					w.watcherManager.directoryWatchers.get(dir)
+				);
+				const [followed] = [
+					.../** @type {Map<string, string>} */ (
+						dw._followedSymlinkDirs
+					).keys(),
+				];
+				const others = names
+					.map((name) => path.join(dir, name))
+					.filter((link) => link !== followed);
+				// the followed link and the first waiting one go at once
+				fs.unlinkSync(followed);
+				fs.unlinkSync(others[0]);
+				expectChangeInTarget(w, changes, path.join(others[1], "inner"), done);
+			});
+		});
+
+		if (IS_LINUX) {
+			it("should follow a link to a directory named like an ancestor in other case", (done) => {
+				testHelper.dir("Tree");
+				// `tree` is not `Tree` on a case-sensitive file system
+				testHelper.dir("tree");
+				testHelper.file(path.join("tree", "inner"));
+				const dir = path.join(fixtures, "Tree");
+				fs.symlinkSync(
+					path.join(fixtures, "tree"),
+					path.join(dir, "link"),
+					"dir",
+				);
+				const w = new Watchpack({
+					aggregateTimeout: 100,
+					followSymlinks: true,
+				});
+				/** @type {string[]} */
+				const changes = [];
+				w.on("change", (file) => changes.push(file));
+				w.watch([], [dir], Date.now());
+				testHelper.tick(1000, () => {
+					testHelper.file(path.join("tree", "inner"));
+					testHelper.tick(1000, () => {
+						expect(changes).toContain(path.join(dir, "link", "inner"));
+						w.close();
+						done();
+					});
+				});
+			});
+		}
+
 		it("should watch the new target of a link that points elsewhere", (done) => {
 			testHelper.dir("dir");
 			testHelper.dir("old");
