@@ -1,6 +1,11 @@
 export = DirectoryWatcher;
 /** @typedef {Set<string>} InitialScanRemoved */
 /**
+ * @typedef {object} SymlinkScope
+ * @property {Map<string, string>} owners the link that follows each real path
+ * @property {Map<string, Map<string, DirectoryWatcher>>} waiting other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+ */
+/**
  * @typedef {object} WatchpackEvents
  * @property {(target: string, mtime: string, type: EventType, initial: boolean) => void} change change event
  * @property {() => void} closed closed event
@@ -84,6 +89,18 @@ declare class DirectoryWatcher extends EventEmitter<{
 	scanning: boolean;
 	scanAgain: boolean;
 	scanAgainInitial: boolean;
+	exists: boolean;
+	removalReported: boolean;
+	/** @type {string[] | undefined} */
+	realChain: string[] | undefined;
+	/** @type {SymlinkScope | undefined} */
+	symlinkScope: SymlinkScope | undefined;
+	/** @type {Map<string, string> | undefined} */
+	_followedSymlinkDirs: Map<string, string> | undefined;
+	/** @type {Map<string, number> | undefined} */
+	_symlinkResolutions: Map<string, number> | undefined;
+	_followSymlinksAfterScan: boolean;
+	_removals: number;
 	createWatcher(): void;
 	watcher: watchEventSource.Watcher | null | undefined;
 	/**
@@ -96,11 +113,34 @@ declare class DirectoryWatcher extends EventEmitter<{
 		fn: T,
 	): void;
 	/**
+	 * Emits "remove" to the watchers of a removed item.
+	 * @param {string} itemPath an item path
+	 * @param {EventType} type event type
+	 */
+	emitRemove(itemPath: string, type: EventType): void;
+	/**
 	 * @param {string} itemPath an item path
 	 * @param {boolean} initial true when initial, otherwise false
 	 * @param {EventType} type even type
 	 */
 	setMissing(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * @param {string} itemPath an item path
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type event type
+	 */
+	removeDirectory(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * @param {string} itemPath an item path
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type event type
+	 */
+	removeFile(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * Remembers when a file was removed, for watchers that attach later.
+	 * @param {string} itemPath an item path
+	 */
+	setRemovedTime(itemPath: string): void;
 	/**
 	 * @param {string} target a target to set file time
 	 * @param {number} mtime mtime
@@ -120,21 +160,105 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {number} birthtime birthtime
 	 * @param {boolean} initial true when initial, otherwise false
 	 * @param {EventType} type even type
+	 * @param {string=} realPath real path of a symlinked directory that is followed
 	 */
 	setDirectory(
 		directoryPath: string,
 		birthtime: number,
 		initial: boolean,
 		type: EventType,
+		realPath?: string | undefined,
 	): void;
 	/**
 	 * @param {string} directoryPath directory path
+	 * @param {string=} realPath real path of a symlinked directory that is followed
 	 */
-	createNestedWatcher(directoryPath: string): void;
+	createNestedWatcher(
+		directoryPath: string,
+		realPath?: string | undefined,
+	): void;
 	/**
 	 * @param {boolean} flag true when nested, otherwise false
 	 */
 	setNestedWatching(flag: boolean): void;
+	/**
+	 * Follows the symlinks among the known files, once nested watching starts
+	 * after they were scanned.
+	 */
+	followKnownSymlinks(): void;
+	/**
+	 * @returns {SymlinkScope} the symlinked directories followed in this tree
+	 */
+	getSymlinkScope(): SymlinkScope;
+	/**
+	 * @returns {string[]} real paths of this directory and of the symlinked directories followed to reach it
+	 */
+	getRealChain(): string[];
+	/**
+	 * Whether a symlinked directory is followed by nested watching: not when
+	 * it is, or holds, a directory already on the way here (a cycle), and not
+	 * when another link in this tree already follows it (in linked workspaces
+	 * the links between packages would otherwise be followed along every
+	 * path, a number of watchers that grows exponentially).
+	 * @param {string} itemPath path of the symlink
+	 * @param {string} realPath real path of its target directory
+	 * @returns {boolean} true when it is followed
+	 */
+	followSymlinkDirectory(itemPath: string, realPath: string): boolean;
+	/**
+	 * Lets another link to a real path follow it, once the link that
+	 * followed it no longer does.
+	 * @param {string} realPath real path of a symlinked directory
+	 * @param {string} itemPath the link that followed it
+	 */
+	releaseSymlinkTarget(realPath: string, itemPath: string): void;
+	/**
+	 * Forgets a link that waited to follow a symlinked directory.
+	 * @param {string} itemPath path of the link
+	 */
+	forgetWaitingSymlink(itemPath: string): void;
+	/**
+	 * @param {string} itemPath path of a directory entry that is no longer followed as a symlinked directory
+	 */
+	unfollowSymlinkDirectory(itemPath: string): void;
+	/**
+	 * Watches the target of a symlink to a file outside this directory, or
+	 * stops watching the old one.
+	 * @param {string} itemPath path of the symlink
+	 * @param {string | null} realPath real path of its target, null when there is none to watch
+	 */
+	updateSymlinkTarget(itemPath: string, realPath: string | null): void;
+	/**
+	 * Resolves a symlink for nested watching with followSymlinks.
+	 * @param {string} itemPath path of the symlink
+	 * @param {(kind: "file" | "directory" | "other" | "stale", realPath?: string, targetStats?: import("fs").Stats, previous?: string) => void} callback called with what the symlink is followed as, "stale" when a newer observation of it superseded this one, and the real path it followed before
+	 */
+	resolveSymlink(
+		itemPath: string,
+		callback: (
+			kind: "file" | "directory" | "other" | "stale",
+			realPath?: string,
+			targetStats?: import("fs").Stats,
+			previous?: string,
+		) => void,
+	): void;
+	/**
+	 * Applies what lstat says about an item of this directory.
+	 * @param {string} itemPath an item path
+	 * @param {import("fs").Stats} stats lstat of the item
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {boolean} scan true when the item was seen in a scan, false for an event
+	 * @param {EventType} type event type, for an event
+	 * @param {() => void} callback called once applied
+	 */
+	applyStats(
+		itemPath: string,
+		stats: import("fs").Stats,
+		initial: boolean,
+		scan: boolean,
+		type: EventType,
+		callback: () => void,
+	): void;
 	/**
 	 * @param {string} target a target to watch
 	 * @param {number=} startTime start time
@@ -144,6 +268,11 @@ declare class DirectoryWatcher extends EventEmitter<{
 		target: string,
 		startTime?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
+	/**
+	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
+	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
+	 */
+	getSafeTime(visited: Set<DirectoryWatcher>): number;
 	/**
 	 * @param {EventType} eventType event type
 	 * @param {string=} filename filename
@@ -166,18 +295,40 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {Error | NodeJS.ErrnoException=} err error
 	 */
 	onScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
+	/**
+	 * @param {Error | NodeJS.ErrnoException=} err error
+	 */
+	logScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
 	onScanFinished(): void;
 	/**
 	 * @param {string} reason a reason
+	 * @param {boolean=} gone false when the directory may still be there, e.g. but unreadable
 	 */
-	onDirectoryRemoved(reason: string): void;
+	onDirectoryRemoved(reason: string, gone?: boolean | undefined): void;
+	/**
+	 * Watches the directory anew, e.g. after it was replaced by another one.
+	 */
+	restartWatcher(): void;
 	/**
 	 * Creates the watcher once the parent directory reports this path.
 	 * @param {number} mtime mtime
 	 * @param {EventType} type type
 	 */
 	retryWatcher(mtime: number, type: EventType): void;
-	watchInParentDirectory(): void;
+	/**
+	 * @param {number=} startTime start time of the watcher in the parent directory
+	 * @param {boolean=} gone true when the directory was found missing
+	 */
+	watchInParentDirectory(
+		startTime?: number | undefined,
+		gone?: boolean | undefined,
+	): void;
+	/**
+	 * The parent directory reports this path only when it changes there: one
+	 * that missed the removal still lists it, and reports nothing when it is
+	 * created again.
+	 */
+	checkParentDirectory(): void;
 	/**
 	 * @param {boolean} initial true when initial, otherwise false
 	 */
@@ -218,6 +369,7 @@ declare namespace DirectoryWatcher {
 		FileWatcherEvents,
 		DirectoryWatcherEvents,
 		InitialScanRemoved,
+		SymlinkScope,
 		WatchpackEvents,
 		DirectoryWatcherOptions,
 	};
@@ -257,6 +409,8 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	directoryWatcher: DirectoryWatcher;
 	path: string;
 	startTime: number | undefined;
+	closed: boolean;
+	seq: number;
 	/**
 	 * @param {number} mtime mtime
 	 * @param {boolean} initial true when initial, otherwise false
@@ -328,6 +482,16 @@ type DirectoryWatcherEvents = {
 	closed: () => void;
 };
 type InitialScanRemoved = Set<string>;
+type SymlinkScope = {
+	/**
+	 * the link that follows each real path
+	 */
+	owners: Map<string, string>;
+	/**
+	 * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+	 */
+	waiting: Map<string, Map<string, DirectoryWatcher>>;
+};
 type WatchpackEvents = {
 	/**
 	 * change event
