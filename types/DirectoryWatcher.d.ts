@@ -360,6 +360,7 @@ declare namespace DirectoryWatcher {
 	export {
 		EXISTANCE_ONLY_TIME_ENTRY,
 		Watcher,
+		AnyWatcher,
 		IgnoredFunction,
 		EventType,
 		TimeInfoEntries,
@@ -369,7 +370,6 @@ declare namespace DirectoryWatcher {
 		EventMap,
 		WatcherManager,
 		EventSourceWatcher,
-		AnyWatcher,
 		FileWatcherEvents,
 		DirectoryWatcherEvents,
 		InitialScanRemoved,
@@ -442,6 +442,7 @@ import watchEventSource = require("./watchEventSource");
 /** @typedef {import("./watchEventSource").Watcher} EventSourceWatcher */
 /** @type {ExistenceOnlyTimeEntry} */
 declare const EXISTANCE_ONLY_TIME_ENTRY: ExistenceOnlyTimeEntry;
+type AnyWatcher = Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 type IgnoredFunction = import("./index").IgnoredFunction;
 type EventType = import("./index").EventType;
 type TimeInfoEntries = import("./index").TimeInfoEntries;
@@ -451,7 +452,6 @@ type OnlySafeTimeEntry = import("./index").OnlySafeTimeEntry;
 type EventMap = import("./index").EventMap;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type EventSourceWatcher = import("./watchEventSource").Watcher;
-type AnyWatcher = Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 type FileWatcherEvents = {
 	/**
 	 * initial missing event
