@@ -539,10 +539,14 @@ describe("DirectoryWatcher", () => {
 				// eslint-disable-next-line jsdoc/reject-any-type
 				/** @type {any[]} */ ...args
 			) => {
-				syncCalls++;
-				// emulate a network mount
-				const until = Date.now() + 2;
-				while (Date.now() < until);
+				// only entries of the fixtures: on macOS a watcher of the parent
+				// directory scans too
+				if (String(target).startsWith(fixtures + path.sep)) {
+					syncCalls++;
+					// emulate a network mount
+					const until = Date.now() + 2;
+					while (Date.now() < until);
+				}
 				return originalLstatSync(target, ...args);
 			};
 			// eslint-disable-next-line jsdoc/reject-any-type
@@ -550,7 +554,7 @@ describe("DirectoryWatcher", () => {
 				// eslint-disable-next-line jsdoc/reject-any-type
 				/** @type {any[]} */ ...args
 			) => {
-				asyncCalls++;
+				if (String(args[0]).startsWith(fixtures + path.sep)) asyncCalls++;
 				// eslint-disable-next-line jsdoc/reject-any-type
 				return /** @type {any} */ (originalLstat)(...args);
 			};
@@ -562,23 +566,36 @@ describe("DirectoryWatcher", () => {
 			};
 
 			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
-			const last = directoryWatcher.watch(path.join(fixtures, `s${count - 1}`));
-			const poll = () => {
-				if (directoryWatcher.initialScan) {
-					setTimeout(poll, 20);
-					return;
+			// count the calls of the initial scan only: with polling, the
+			// next scan can start before a timer here would run
+			const originalOnScanFinished = directoryWatcher.onScanFinished;
+			/** @type {{ close: () => void } | undefined} */
+			let last;
+			let finished = false;
+			directoryWatcher.onScanFinished = function onScanFinished() {
+				if (!finished) {
+					finished = true;
+					restore();
+					const times = directoryWatcher.getTimes();
+					/** @type {unknown} */
+					let error;
+					try {
+						expect(syncCalls).toBe(1);
+						expect(asyncCalls).toBe(count - 1);
+						for (let i = 0; i < count; i++) {
+							expect(times[path.join(fixtures, `s${i}`)]).toBeGreaterThan(0);
+						}
+					} catch (err) {
+						error = err;
+					}
+					process.nextTick(() => {
+						if (last) last.close();
+						done(error);
+					});
 				}
-				restore();
-				const times = directoryWatcher.getTimes();
-				last.close();
-				expect(syncCalls).toBe(1);
-				expect(asyncCalls).toBe(count - 1);
-				for (let i = 0; i < count; i++) {
-					expect(times[path.join(fixtures, `s${i}`)]).toBeGreaterThan(0);
-				}
-				done();
+				return originalOnScanFinished.call(this);
 			};
-			poll();
+			last = directoryWatcher.watch(path.join(fixtures, `s${count - 1}`));
 		});
 	});
 });
