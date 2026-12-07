@@ -1,0 +1,13 @@
+{
+  "name": "watchpack-compare-bench",
+  "private": true,
+  "type": "module",
+  "description": "Compares watchpack with chokidar: startup, latency, bursts, memory, CPU",
+  "scripts": {
+    "bench": "node run.mjs"
+  },
+  "dependencies": {
+    "chokidar": "^6.0.0",
+    "chokidar4": "npm:chokidar@^4.0.3"
+  }
+}
