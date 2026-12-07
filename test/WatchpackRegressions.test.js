@@ -56,4 +56,23 @@ describe("Watchpack", () => {
 		w.close();
 		done();
 	});
+
+	it("should not report a missing file from a replaced subscription", (done) => {
+		testHelper.file("a");
+		const w = new Watchpack({ aggregateTimeout: 100 });
+		w.watch([path.join(fixtures, "a")], [], Date.now());
+		testHelper.tick(1000, () => {
+			/** @type {string[]} */
+			const removed = [];
+			w.on("remove", (file) => removed.push(file));
+			w.watch({ files: [path.join(fixtures, "b")], startTime: 1 });
+			w.watch({ files: [path.join(fixtures, "c")], startTime: 1 });
+			testHelper.tick(500, () => {
+				expect(removed).not.toContain(path.join(fixtures, "b"));
+				expect(removed).toContain(path.join(fixtures, "c"));
+				w.close();
+				done();
+			});
+		});
+	});
 });
