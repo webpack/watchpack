@@ -33,4 +33,19 @@ describe("globToRegExp", () => {
 		expect(regexp.test("d")).toBe(true);
 		expect(regexp.test("c,d")).toBe(false);
 	});
+
+	it("should not count braces inside a character class as a group", () => {
+		const regexp = ignoredRegExp("/work/{a,[{]},c");
+		expect(regexp.test("/work/a")).toBe(false);
+		expect(regexp.test("/work/a,c")).toBe(true);
+		expect(regexp.test("/work/{,c")).toBe(true);
+	});
+
+	it("should match repeated globstars before a brace group in linear time", () => {
+		const regexp = new RegExp(`^${globToRegExp("**/**/{x,y}")}$`);
+		expect(globToRegExp("**/**/{x,y}")).toBe(globToRegExp("**/{x,y}"));
+		expect(regexp.test(`${"a/".repeat(20000)}q`)).toBe(false);
+		expect(regexp.test("a/b/x")).toBe(true);
+		expect(ignoredRegExp("**/**/{,}").test("a/b")).toBe(true);
+	});
 });
