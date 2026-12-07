@@ -29,5 +29,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: profile
         shell: bash
-        run: node benchmark/compare/profile-phase.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-        run: WATCHPACK_RETRIES=false node benchmark/compare/profile-phase.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          node benchmark/compare/profile-phase.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          WATCHPACK_RETRIES=false node benchmark/compare/profile-phase.mjs | tee -a "$GITHUB_STEP_SUMMARY"
