@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const gracefulFs = require("graceful-fs");
 const getWatcherManager = require("../lib/getWatcherManager");
 const Watchpack = require("../lib/index");
 const TestHelper = require("./helpers/TestHelper");
@@ -88,12 +89,16 @@ describe("DirectoryWatcher", () => {
 		const dw = createDirectoryWatcher(fixtures);
 		const w = dw.watch(fixtures);
 		testHelper.tick(300, () => {
+			const readdir = jest.spyOn(gracefulFs, "readdir");
 			dw.doScan(false);
 			dw.doScan(false);
 			dw.doScan(false);
 			testHelper.tick(300, () => {
 				expect(dw.scanning).toBe(false);
 				expect(dw.scanAgain).toBe(false);
+				// the scan that ran and the one queued meanwhile, not discarded
+				expect(readdir.mock.calls.length).toBeGreaterThanOrEqual(2);
+				readdir.mockRestore();
 				w.close();
 				done();
 			});
@@ -231,6 +236,20 @@ describe("DirectoryWatcher", () => {
 			path.join(__dirname, "x"),
 		);
 		expect(dw._symlinkTargetWatchers.size).toBe(0);
+	});
+
+	it("should see a link to an ancestor of a directory named like `..app` as a cycle", () => {
+		testHelper.dir("..app");
+		const dir = path.join(fixtures, "..app");
+		const dw = createDirectoryWatcher(dir, { followSymlinks: true });
+		const w = dw.watch(dir);
+		expect(
+			dw.followSymlinkDirectory(
+				path.join(dir, "link"),
+				fs.realpathSync(fixtures),
+			),
+		).toBe(false);
+		w.close();
 	});
 
 	it("should complete a symlink resolution when closed meanwhile", (done) => {
