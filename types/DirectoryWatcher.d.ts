@@ -1,6 +1,11 @@
 export = DirectoryWatcher;
 /** @typedef {Set<string>} InitialScanRemoved */
 /**
+ * @typedef {object} SymlinkScope
+ * @property {Map<string, string>} owners the link that follows each real path
+ * @property {Map<string, Map<string, DirectoryWatcher>>} waiting other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+ */
+/**
  * @typedef {object} WatchpackEvents
  * @property {(target: string, mtime: string, type: EventType, initial: boolean) => void} change change event
  * @property {() => void} closed closed event
@@ -88,10 +93,14 @@ declare class DirectoryWatcher extends EventEmitter<{
 	removalReported: boolean;
 	/** @type {string[] | undefined} */
 	realChain: string[] | undefined;
+	/** @type {SymlinkScope | undefined} */
+	symlinkScope: SymlinkScope | undefined;
 	/** @type {Map<string, string> | undefined} */
-	symlinkScope: Map<string, string> | undefined;
-	/** @type {Map<string, string>} */
-	_followedSymlinkDirs: Map<string, string>;
+	_followedSymlinkDirs: Map<string, string> | undefined;
+	/** @type {Map<string, number> | undefined} */
+	_symlinkResolutions: Map<string, number> | undefined;
+	_followSymlinksAfterScan: boolean;
+	_removals: number;
 	createWatcher(): void;
 	watcher: watchEventSource.Watcher | null | undefined;
 	/**
@@ -178,9 +187,9 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	followKnownSymlinks(): void;
 	/**
-	 * @returns {Map<string, string>} real paths of the symlinked directories followed in this tree
+	 * @returns {SymlinkScope} the symlinked directories followed in this tree
 	 */
-	getSymlinkScope(): Map<string, string>;
+	getSymlinkScope(): SymlinkScope;
 	/**
 	 * @returns {string[]} real paths of this directory and of the symlinked directories followed to reach it
 	 */
@@ -197,6 +206,18 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	followSymlinkDirectory(itemPath: string, realPath: string): boolean;
 	/**
+	 * Lets another link to a real path follow it, once the link that
+	 * followed it no longer does.
+	 * @param {string} realPath real path of a symlinked directory
+	 * @param {string} itemPath the link that followed it
+	 */
+	releaseSymlinkTarget(realPath: string, itemPath: string): void;
+	/**
+	 * Forgets a link that waited to follow a symlinked directory.
+	 * @param {string} itemPath path of the link
+	 */
+	forgetWaitingSymlink(itemPath: string): void;
+	/**
 	 * @param {string} itemPath path of a directory entry that is no longer followed as a symlinked directory
 	 */
 	unfollowSymlinkDirectory(itemPath: string): void;
@@ -210,14 +231,15 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/**
 	 * Resolves a symlink for nested watching with followSymlinks.
 	 * @param {string} itemPath path of the symlink
-	 * @param {(kind: "file" | "directory" | "other", realPath?: string, targetStats?: import("fs").Stats) => void} callback called with what the symlink is followed as
+	 * @param {(kind: "file" | "directory" | "other" | "stale", realPath?: string, targetStats?: import("fs").Stats, previous?: string) => void} callback called with what the symlink is followed as, "stale" when a newer observation of it superseded this one, and the real path it followed before
 	 */
 	resolveSymlink(
 		itemPath: string,
 		callback: (
-			kind: "file" | "directory" | "other",
+			kind: "file" | "directory" | "other" | "stale",
 			realPath?: string,
 			targetStats?: import("fs").Stats,
+			previous?: string,
 		) => void,
 	): void;
 	/**
@@ -347,6 +369,7 @@ declare namespace DirectoryWatcher {
 		FileWatcherEvents,
 		DirectoryWatcherEvents,
 		InitialScanRemoved,
+		SymlinkScope,
 		WatchpackEvents,
 		DirectoryWatcherOptions,
 	};
@@ -387,6 +410,7 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	path: string;
 	startTime: number | undefined;
 	closed: boolean;
+	seq: number;
 	/**
 	 * @param {number} mtime mtime
 	 * @param {boolean} initial true when initial, otherwise false
@@ -458,6 +482,16 @@ type DirectoryWatcherEvents = {
 	closed: () => void;
 };
 type InitialScanRemoved = Set<string>;
+type SymlinkScope = {
+	/**
+	 * the link that follows each real path
+	 */
+	owners: Map<string, string>;
+	/**
+	 * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+	 */
+	waiting: Map<string, Map<string, DirectoryWatcher>>;
+};
 type WatchpackEvents = {
 	/**
 	 * change event
