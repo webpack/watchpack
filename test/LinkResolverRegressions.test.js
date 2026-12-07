@@ -1,0 +1,82 @@
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const LinkResolver = require("../lib/LinkResolver");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+let symlinksSupported = false;
+try {
+	const probe = path.join(__dirname, "symlink-probe-findings");
+	fs.symlinkSync(__dirname, probe, "dir");
+	fs.unlinkSync(probe);
+	symlinksSupported = true;
+} catch (_err) {
+	// no symlinks here
+}
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+describe("LinkResolver with symlinks", () => {
+	if (symlinksSupported) {
+		describe("LinkResolver", () => {
+			beforeEach((done) => {
+				testHelper.before(done);
+			});
+
+			afterEach((done) => {
+				testHelper.after(done);
+			});
+
+			it("should stop at a symlink loop without duplicates (85XFAJ3Z, ONR41VZ3)", () => {
+				fs.symlinkSync("loop-b", path.join(fixtures, "loop-a"));
+				fs.symlinkSync("loop-a", path.join(fixtures, "loop-b"));
+				const result = new LinkResolver().resolve(
+					path.join(fixtures, "loop-a"),
+				);
+				expect(new Set(result).size).toBe(result.length);
+				expect(result).toContain(path.join(fixtures, "loop-a"));
+				expect(result).toContain(path.join(fixtures, "loop-b"));
+			});
+
+			it("should resolve `..` after a symlinked directory as the OS does (I8GSIITW)", () => {
+				testHelper.dir("real");
+				testHelper.dir(path.join("real", "deep"));
+				testHelper.file(path.join("real", "f"));
+				testHelper.dir("w");
+				fs.symlinkSync(
+					path.join("..", "real", "deep"),
+					path.join(fixtures, "w", "sub"),
+				);
+				// not path.join, which would drop the `..` as text
+				fs.symlinkSync(
+					["sub", "..", "f"].join(path.sep),
+					path.join(fixtures, "w", "link"),
+				);
+				const result = new LinkResolver().resolve(
+					path.join(fixtures, "w", "link"),
+				);
+				expect(result[0]).toBe(
+					fs.realpathSync.native(path.join(fixtures, "w", "link")),
+				);
+				expect(result).toContain(path.join(fixtures, "w", "sub"));
+				expect(result).toContain(path.join(fixtures, "w", "link"));
+				expect(new Set(result).size).toBe(result.length);
+			});
+
+			it("should treat a path below a file as no link (ZKQ9OFDP)", () => {
+				testHelper.file("a-file");
+				const target = path.join(fixtures, "a-file", "below");
+				expect(new LinkResolver().resolve(target)).toEqual([target]);
+			});
+		});
+	} else {
+		it("symlinks (not supported in this environment)", () => {
+			expect(symlinksSupported).toBe(false);
+		});
+	}
+});
