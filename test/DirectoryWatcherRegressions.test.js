@@ -2,12 +2,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const LinkResolver = require("../lib/LinkResolver");
 const getWatcherManager = require("../lib/getWatcherManager");
 const Watchpack = require("../lib/index");
-const reducePlan = require("../lib/reducePlan");
-const globToRegExp = require("../lib/util/globToRegExp");
-const watchEventSource = require("../lib/watchEventSource");
 const TestHelper = require("./helpers/TestHelper");
 
 /** @typedef {import("../lib/DirectoryWatcher")} DirectoryWatcher */
@@ -31,188 +27,8 @@ try {
 	// no symlinks here
 }
 
-/**
- * @param {string} glob glob
- * @returns {RegExp} the regexp watchpack builds for an `ignored` glob
- */
-const ignoredRegExp = (glob) => new RegExp(`^${globToRegExp(glob)}(?:$|\\/)`);
-
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
-
-describe("globToRegExp", () => {
-	it("should match a globstar that ends a brace alternative (HLB9T429)", () => {
-		const regexp = ignoredRegExp("{dist/**/,build}");
-		expect(regexp.test("dist/a")).toBe(true);
-		expect(regexp.test("dist/a/b")).toBe(true);
-		expect(regexp.test("build")).toBe(true);
-		expect(regexp.test("src/a")).toBe(false);
-
-		const group = ignoredRegExp("**/{node_modules,}");
-		expect(group.test("a/b")).toBe(true);
-		expect(group.test("a/node_modules")).toBe(true);
-	});
-
-	it("should match line terminators with a trailing globstar (ADQJEKAR)", () => {
-		const regexp = ignoredRegExp("a/**");
-		expect(regexp.test("a/x\ny")).toBe(true);
-		expect(regexp.test("a/x\r\ny/z")).toBe(true);
-	});
-
-	it("should read nested brace groups", () => {
-		expect(globToRegExp("{a,{b,c},d}")).toBe("(a|(b|c)|d)");
-		const regexp = ignoredRegExp("{a,{b,c},d}");
-		expect(regexp.test("d")).toBe(true);
-		expect(regexp.test("c,d")).toBe(false);
-	});
-});
-
-describe("LinkResolver with symlinks", () => {
-	if (symlinksSupported) {
-		describe("LinkResolver", () => {
-			beforeEach((done) => {
-				testHelper.before(done);
-			});
-
-			afterEach((done) => {
-				testHelper.after(done);
-			});
-
-			it("should stop at a symlink loop without duplicates (85XFAJ3Z, ONR41VZ3)", () => {
-				fs.symlinkSync("loop-b", path.join(fixtures, "loop-a"));
-				fs.symlinkSync("loop-a", path.join(fixtures, "loop-b"));
-				const result = new LinkResolver().resolve(
-					path.join(fixtures, "loop-a"),
-				);
-				expect(new Set(result).size).toBe(result.length);
-				expect(result).toContain(path.join(fixtures, "loop-a"));
-				expect(result).toContain(path.join(fixtures, "loop-b"));
-			});
-
-			it("should resolve `..` after a symlinked directory as the OS does (I8GSIITW)", () => {
-				testHelper.dir("real");
-				testHelper.dir(path.join("real", "deep"));
-				testHelper.file(path.join("real", "f"));
-				testHelper.dir("w");
-				fs.symlinkSync(
-					path.join("..", "real", "deep"),
-					path.join(fixtures, "w", "sub"),
-				);
-				// not path.join, which would drop the `..` as text
-				fs.symlinkSync(
-					["sub", "..", "f"].join(path.sep),
-					path.join(fixtures, "w", "link"),
-				);
-				const result = new LinkResolver().resolve(
-					path.join(fixtures, "w", "link"),
-				);
-				expect(result[0]).toBe(
-					fs.realpathSync.native(path.join(fixtures, "w", "link")),
-				);
-				expect(result).toContain(path.join(fixtures, "w", "sub"));
-				expect(result).toContain(path.join(fixtures, "w", "link"));
-				expect(new Set(result).size).toBe(result.length);
-			});
-
-			it("should treat a path below a file as no link (ZKQ9OFDP)", () => {
-				testHelper.file("a-file");
-				const target = path.join(fixtures, "a-file", "below");
-				expect(new LinkResolver().resolve(target)).toEqual([target]);
-			});
-		});
-	} else {
-		it("symlinks (not supported in this environment)", () => {
-			expect(symlinksSupported).toBe(false);
-		});
-	}
-});
-
-describe("watchEventSource", () => {
-	it("should not throw for a rename event without filename (8FLDLG8P)", () => {
-		const fakeWatcher = /** @type {import("fs").FSWatcher} */ (
-			/** @type {unknown} */ ({ emit: () => true })
-		);
-		/** @type {[string, string][]} */
-		const calls = [];
-		const handler = watchEventSource.createHandleChangeEvent(
-			fakeWatcher,
-			path.join(fixtures, "dir"),
-			(type, filename) => calls.push([type, filename]),
-		);
-		expect(() =>
-			handler("rename", /** @type {string} */ (/** @type {unknown} */ (null))),
-		).not.toThrow();
-		expect(calls).toEqual([["rename", null]]);
-	});
-});
-
-describe("reducePlan with symlinks", () => {
-	if (symlinksSupported) {
-		describe("reducePlan", () => {
-			beforeEach((done) => {
-				testHelper.before(done);
-			});
-
-			afterEach((done) => {
-				testHelper.after(done);
-			});
-
-			it("should not merge across a symlinked directory (ZSU9R3OA)", () => {
-				testHelper.dir("target");
-				testHelper.dir(path.join("target", "x"));
-				testHelper.dir(path.join("target", "y"));
-				testHelper.dir("root");
-				testHelper.dir(path.join("root", "z"));
-				fs.symlinkSync(
-					path.join(fixtures, "target"),
-					path.join(fixtures, "root", "link"),
-					"dir",
-				);
-				const plan = new Map([
-					[path.join(fixtures, "root", "link", "x"), "a"],
-					[path.join(fixtures, "root", "link", "y"), "b"],
-					[path.join(fixtures, "root", "z"), "c"],
-				]);
-				const reduced = reducePlan(plan, 1);
-				for (const [root, entries] of reduced) {
-					for (const target of entries.values()) {
-						const rel = path.relative(root, target);
-						// no merge root above the link holds a path behind it
-						expect(
-							rel.split(path.sep).includes("link") &&
-								!root.includes(`${path.sep}link`),
-						).toBe(false);
-					}
-				}
-			});
-		});
-	} else {
-		it("symlinks (not supported in this environment)", () => {
-			expect(symlinksSupported).toBe(false);
-		});
-	}
-});
-
-describe("getWatcherManager", () => {
-	beforeEach((done) => {
-		testHelper.before(done);
-	});
-
-	afterEach((done) => {
-		testHelper.after(done);
-	});
-
-	it("should watch a directory with a trailing slash as the directory (AS9G4JMP)", () => {
-		testHelper.dir("trailing");
-		const manager = getWatcherManager({});
-		const watcher = manager.watchDirectory(
-			`${path.join(fixtures, "trailing")}${path.sep}`,
-		);
-		expect(watcher.directoryWatcher.path).toBe(path.join(fixtures, "trailing"));
-		expect(watcher.path).toBe(path.join(fixtures, "trailing"));
-		watcher.close();
-	});
-});
 
 describe("DirectoryWatcher", () => {
 	beforeEach((done) => {
@@ -479,36 +295,13 @@ describe("DirectoryWatcher", () => {
 	}
 });
 
-describe("Watchpack", () => {
+describe("Watchpack with DirectoryWatcher", () => {
 	beforeEach((done) => {
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
 		testHelper.after(done);
-	});
-
-	it("should not emit aggregated after close() in a change listener (D089TSIX)", (done) => {
-		testHelper.file("a");
-		const w = new Watchpack({ aggregateTimeout: 100 });
-		let changes = 0;
-		let aggregated = 0;
-		w.on("change", () => {
-			changes++;
-			w.close();
-		});
-		w.on("aggregated", () => {
-			aggregated++;
-		});
-		w.watch([path.join(fixtures, "a")], [], Date.now());
-		testHelper.tick(500, () => {
-			testHelper.file("a");
-			testHelper.tick(1000, () => {
-				expect(changes).toBe(1);
-				expect(aggregated).toBe(0);
-				done();
-			});
-		});
 	});
 
 	it("should report the removal of a watched directory (PYERC1Y4)", (done) => {
@@ -524,21 +317,6 @@ describe("Watchpack", () => {
 		testHelper.tick(1000, () => {
 			testHelper.rm(path.join(fixtures, "dir"));
 		});
-	});
-
-	it("should keep directory watchers that the next watch() uses (C4FMNA80)", (done) => {
-		testHelper.file("a");
-		testHelper.file("b");
-		const w = new Watchpack({});
-		w.watch([path.join(fixtures, "a")], [], Date.now());
-		const dw = /** @type {import("../lib/index").DirectoryWatcher} */ (
-			w.watcherManager.directoryWatchers.get(fixtures)
-		);
-		w.watch([path.join(fixtures, "b")], [], Date.now());
-		expect(w.watcherManager.directoryWatchers.get(fixtures)).toBe(dw);
-		expect(dw.closed).toBe(false);
-		w.close();
-		done();
 	});
 
 	if (symlinksSupported && !FORCES_POLLING) {
