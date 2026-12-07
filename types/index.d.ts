@@ -220,6 +220,7 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {EventType} type type
 	 */
 	_onRemove(item: string, file: string, type: EventType): void;
+	_scheduleAggregated(): void;
 }
 import globToRegExp = require("./util/globToRegExp");
 import { EventEmitter } from "events";
