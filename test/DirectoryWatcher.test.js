@@ -522,4 +522,63 @@ describe("DirectoryWatcher", () => {
 			poll();
 		});
 	});
+
+	it("stats the rest of a scan asynchronously when a stat is slow", (done) => {
+		const count = 20;
+		for (let i = 0; i < count; i++) testHelper.file(`s${i}`);
+		testHelper.tick(() => {
+			const fs = require("graceful-fs");
+
+			const originalLstatSync = fs.lstatSync;
+			const originalLstat = fs.lstat;
+			let syncCalls = 0;
+			let asyncCalls = 0;
+			// eslint-disable-next-line jsdoc/reject-any-type
+			/** @type {any} */ (fs).lstatSync = (
+				/** @type {string} */ target,
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any[]} */ ...args
+			) => {
+				syncCalls++;
+				// emulate a network mount
+				const until = Date.now() + 2;
+				while (Date.now() < until);
+				return originalLstatSync(target, ...args);
+			};
+			// eslint-disable-next-line jsdoc/reject-any-type
+			/** @type {any} */ (fs).lstat = (
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any[]} */ ...args
+			) => {
+				asyncCalls++;
+				// eslint-disable-next-line jsdoc/reject-any-type
+				return /** @type {any} */ (originalLstat)(...args);
+			};
+			const restore = () => {
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any} */ (fs).lstatSync = originalLstatSync;
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any} */ (fs).lstat = originalLstat;
+			};
+
+			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
+			const last = directoryWatcher.watch(path.join(fixtures, `s${count - 1}`));
+			const poll = () => {
+				if (directoryWatcher.initialScan) {
+					setTimeout(poll, 20);
+					return;
+				}
+				restore();
+				const times = directoryWatcher.getTimes();
+				last.close();
+				expect(syncCalls).toBe(1);
+				expect(asyncCalls).toBe(count - 1);
+				for (let i = 0; i < count; i++) {
+					expect(times[path.join(fixtures, `s${i}`)]).toBeGreaterThan(0);
+				}
+				done();
+			};
+			poll();
+		});
+	});
 });
