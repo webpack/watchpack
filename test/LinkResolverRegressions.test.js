@@ -43,6 +43,22 @@ describe("LinkResolver with symlinks", () => {
 				expect(result).toContain(path.join(fixtures, "loop-b"));
 			});
 
+			it("should not cache the incomplete results inside a symlink loop", () => {
+				const names = ["cyc-a", "cyc-b", "cyc-c"];
+				for (let i = 0; i < names.length; i++) {
+					fs.symlinkSync(
+						names[(i + 1) % names.length],
+						path.join(fixtures, names[i]),
+					);
+				}
+				const resolver = new LinkResolver();
+				resolver.resolve(path.join(fixtures, "cyc-a"));
+				const result = resolver.resolve(path.join(fixtures, "cyc-c"));
+				for (const name of names) {
+					expect(result).toContain(path.join(fixtures, name));
+				}
+			});
+
 			// Windows resolves a `..` in a link by dropping the segment before it
 			if (process.platform !== "win32") {
 				it("should resolve `..` after a symlinked directory as the OS does (I8GSIITW)", () => {

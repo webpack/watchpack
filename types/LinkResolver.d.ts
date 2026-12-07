@@ -4,6 +4,7 @@ declare class LinkResolver {
 	cache: Map<string, readonly string[]>;
 	/** @type {Set<string>} */
 	resolving: Set<string>;
+	loopCuts: number;
 	/**
 	 * @param {string} file path to file or directory
 	 * @returns {readonly string[]} array of file and all symlinks contributed in the resolving process (first item is the resolved file)
