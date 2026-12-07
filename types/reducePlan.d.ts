@@ -4,6 +4,7 @@ declare namespace _exports {
 declare function _exports<T>(
 	plan: Map<string, T[] | T>,
 	limit: number,
+	isSymlink?: ((target: string) => boolean) | undefined,
 ): Map<string, Map<T, string>>;
 export = _exports;
 type TreeNode<T> = {
@@ -31,4 +32,8 @@ type TreeNode<T> = {
 	 * value
 	 */
 	value: T[] | T | undefined;
+	/**
+	 * true once checked for being a symlink
+	 */
+	checked?: boolean | undefined;
 };
