@@ -262,6 +262,38 @@ describe("DirectoryWatcher", () => {
 		w.close();
 	});
 
+	if (symlinksSupported) {
+		it("should complete a symlink resolution when closed while reading the target", (done) => {
+			testHelper.dir("a");
+			testHelper.dir(path.join("a", "target"));
+			const link = path.join(fixtures, "link");
+			fs.symlinkSync(path.join(fixtures, "a", "target"), link, "dir");
+			const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
+			const w = dw.watch(fixtures);
+			const { stat } = gracefulFs;
+			/**
+			 * @param {string} target target
+			 * @param {(err: NodeJS.ErrnoException | null, stats: import("fs").Stats) => void} callback callback
+			 */
+			const closeFirst = (target, callback) => {
+				w.close();
+				stat(target, callback);
+			};
+			const spy = jest
+				.spyOn(gracefulFs, "stat")
+				.mockImplementationOnce(
+					/** @type {typeof gracefulFs.stat} */ (
+						/** @type {unknown} */ (closeFirst)
+					),
+				);
+			dw.resolveSymlink(link, (kind) => {
+				spy.mockRestore();
+				expect(kind).toBe("stale");
+				done();
+			});
+		});
+	}
+
 	if (IS_LINUX && !FORCES_POLLING) {
 		it("should not report existing NFD names as removed (SYQZKV9I)", (done) => {
 			const name = "café";

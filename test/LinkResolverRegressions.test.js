@@ -52,6 +52,13 @@ describe("LinkResolver with symlinks", () => {
 				expect(result[0]).toBe(path.join(fixtures, "loop-a", "x"));
 				expect(result).toContain(path.join(fixtures, "loop-a"));
 				expect(result).toContain(path.join(fixtures, "loop-b"));
+				// deeper, only the links of the loop, no path below them
+				const deeper = new LinkResolver().resolve(
+					path.join(fixtures, "loop-a", "x", "y"),
+				);
+				expect(deeper.slice(1).sort()).toEqual(
+					[path.join(fixtures, "loop-a"), path.join(fixtures, "loop-b")].sort(),
+				);
 			});
 
 			it("should not cache the incomplete results inside a symlink loop", () => {
