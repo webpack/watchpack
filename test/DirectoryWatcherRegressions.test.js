@@ -269,13 +269,18 @@ describe("DirectoryWatcher", () => {
 			const link = path.join(fixtures, "link");
 			fs.symlinkSync(path.join(fixtures, "a", "target"), link, "dir");
 			const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
-			const w = dw.watch(fixtures);
+			// not the directory: without nested watching the scan resolves no
+			// symlink, so the only target stat is the one of this resolution
+			const w = dw.watch(path.join(fixtures, "other"));
 			const { stat } = gracefulFs;
+			/** @type {string[]} */
+			const closedDuringStat = [];
 			/**
 			 * @param {string} target target
 			 * @param {(err: NodeJS.ErrnoException | null, stats: import("fs").Stats) => void} callback callback
 			 */
 			const closeFirst = (target, callback) => {
+				closedDuringStat.push(target);
 				w.close();
 				stat(target, callback);
 			};
@@ -288,6 +293,10 @@ describe("DirectoryWatcher", () => {
 				);
 			dw.resolveSymlink(link, (kind) => {
 				spy.mockRestore();
+				expect(closedDuringStat).toEqual([
+					fs.realpathSync(path.join(fixtures, "a", "target")),
+				]);
+				expect(dw.closed).toBe(true);
 				expect(kind).toBe("stale");
 				done();
 			});
