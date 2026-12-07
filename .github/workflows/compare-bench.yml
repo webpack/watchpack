@@ -1,0 +1,49 @@
+# Temporary: compares watchpack with chokidar on Linux, macOS and Windows.
+# Results and CPU profiles are uploaded as artifacts and shown in the job summary.
+name: Compare with chokidar
+
+on:
+  push:
+    branches: [claude/compare-chokidar-179666214130653]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+      - run: npm ci --ignore-scripts
+      - run: npm ci --no-audit --no-fund
+        working-directory: benchmark/compare
+      - name: Native watching
+        run: node run.mjs --profile --out results
+        working-directory: benchmark/compare
+      - name: Polling (200 ms)
+        run: node run.mjs --sizes small,medium --poll 200 --modes tree --repeat 1 --out results-poll
+        working-directory: benchmark/compare
+      - name: Summary
+        if: always()
+        shell: bash
+        working-directory: benchmark/compare
+        run: |
+          cat results/*.md results-poll/*.md >> "$GITHUB_STEP_SUMMARY" || true
+          node summarize-profile.mjs results/profiles --top 15 > results/profiles.md || true
+          cat results/profiles.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare-${{ matrix.os }}
+          path: |
+            benchmark/compare/results
+            benchmark/compare/results-poll
