@@ -69,7 +69,14 @@ describe("reducePlan with symlinks", () => {
 					[path.join(fixtures, "root", "link", "y"), "b"],
 					[path.join(fixtures, "root", "z"), "c"],
 				]);
-				const reduced = reducePlan(plan, 1);
+				/** @type {string[]} */
+				const checked = [];
+				const reduced = reducePlan(plan, 1, (target) => {
+					checked.push(target);
+					return fs.lstatSync(target).isSymbolicLink();
+				});
+				expect(checked).toContain(path.join(fixtures, "root", "link"));
+				expect(new Set(checked).size).toBe(checked.length);
 				for (const [root, entries] of reduced) {
 					for (const target of entries.values()) {
 						const rel = path.relative(root, target);
@@ -87,6 +94,32 @@ describe("reducePlan with symlinks", () => {
 			expect(symlinksSupported).toBe(false);
 		});
 	}
+});
+
+describe("reducePlan symlink check", () => {
+	it("should not check for symlinks when the plan fits the limit", () => {
+		const plan = new Map([
+			["/root/a/x", "a"],
+			["/root/a/y", "b"],
+		]);
+		const isSymlink = jest.fn((/** @type {string} */ _target) => false);
+		reducePlan(plan, 10, isSymlink);
+		expect(isSymlink).not.toHaveBeenCalled();
+	});
+
+	it("should check only the directories it merges, once each", () => {
+		const plan = new Map([
+			["/root/a/x", "a"],
+			["/root/a/y", "b"],
+			["/root/b/z", "c"],
+		]);
+		const isSymlink = jest.fn((/** @type {string} */ _target) => false);
+		const reduced = reducePlan(plan, 2, isSymlink);
+		expect(reduced.size).toBeLessThanOrEqual(2);
+		const targets = isSymlink.mock.calls.map(([target]) => target);
+		expect(new Set(targets).size).toBe(targets.length);
+		expect(targets).not.toContain("/root/b/z");
+	});
 });
 
 describe("getWatcherManager", () => {
