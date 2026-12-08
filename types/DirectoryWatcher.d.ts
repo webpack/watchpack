@@ -77,11 +77,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	initialScanFinished: undefined | number;
 	/** @type {Map<string, number>} */
 	removedTimes: Map<string, number>;
-	/** @type {Map<string, Set<Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>>>} */
-	watchers: Map<
-		string,
-		Set<Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>>
-	>;
+	/** @type {Map<string, AnyWatcher | Set<AnyWatcher>>} */
+	watchers: Map<string, AnyWatcher | Set<AnyWatcher>>;
 	/** @type {Watcher<FileWatcherEvents> | null} */
 	parentWatcher: Watcher<FileWatcherEvents> | null;
 	/** @type {undefined | NodeJS.Timeout} */
@@ -264,6 +261,12 @@ declare class DirectoryWatcher extends EventEmitter<{
 		callback: () => void,
 	): void;
 	/**
+	 * @param {Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>} watcher a watcher of this directory watcher that was closed
+	 */
+	onWatcherClosed(
+		watcher: Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>,
+	): void;
+	/**
 	 * @param {string} target a target to watch
 	 * @param {number=} startTime start time
 	 * @returns {Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>} watcher
@@ -368,6 +371,7 @@ declare namespace DirectoryWatcher {
 	export {
 		EXISTANCE_ONLY_TIME_ENTRY,
 		Watcher,
+		AnyWatcher,
 		IgnoredFunction,
 		EventType,
 		TimeInfoEntries,
@@ -425,7 +429,14 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	path: string;
 	startTime: number | undefined;
 	closed: boolean;
+	attached: boolean;
 	seq: number;
+	/**
+	 * whom the listeners of this watcher forward events to, so that they
+	 * can be shared functions rather than closures per watcher
+	 * @type {unknown}
+	 */
+	owner: unknown;
 	/**
 	 * @param {number} mtime mtime
 	 * @param {boolean} initial true when initial, otherwise false
@@ -446,6 +457,7 @@ import watchEventSource = require("./watchEventSource");
 /** @typedef {import("./watchEventSource").Watcher} EventSourceWatcher */
 /** @type {ExistenceOnlyTimeEntry} */
 declare const EXISTANCE_ONLY_TIME_ENTRY: ExistenceOnlyTimeEntry;
+type AnyWatcher = Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 type IgnoredFunction = import("./index").IgnoredFunction;
 type EventType = import("./index").EventType;
 type TimeInfoEntries = import("./index").TimeInfoEntries;
