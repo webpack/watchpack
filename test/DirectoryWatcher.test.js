@@ -285,18 +285,17 @@ describe("DirectoryWatcher", () => {
 				testHelper.tick(() => {
 					const fs = require("graceful-fs");
 
-					const originalLstat = fs.lstat;
+					// the scan stats entries synchronously
+					const originalLstatSync = fs.lstatSync;
 
 					// eslint-disable-next-line jsdoc/reject-any-type
-					/** @type {any} */ (fs).lstat = (
+					/** @type {any} */ (fs).lstatSync = (
 						/** @type {string} */ target,
-						/** @type {(err: NodeJS.ErrnoException | null) => void} */ cb,
+						// eslint-disable-next-line jsdoc/reject-any-type
+						/** @type {any[]} */ ...args
 					) => {
-						if (target.endsWith(`${path.sep}a`)) {
-							process.nextTick(() => cb(makeErr(code)));
-							return;
-						}
-						originalLstat(target, cb);
+						if (target.endsWith(`${path.sep}a`)) throw makeErr(code);
+						return originalLstatSync(target, ...args);
 					};
 
 					const errorSpy = jest
@@ -307,7 +306,7 @@ describe("DirectoryWatcher", () => {
 
 					testHelper.tick(500, () => {
 						// eslint-disable-next-line jsdoc/reject-any-type
-						/** @type {any} */ (fs).lstat = originalLstat;
+						/** @type {any} */ (fs).lstatSync = originalLstatSync;
 						a.close();
 						const printed = errorSpy.mock.calls
 							.map((call) => String(call[0]))
@@ -459,6 +458,144 @@ describe("DirectoryWatcher", () => {
 					});
 				});
 			});
+		});
+
+		it("falls back to the async retry when the scan's lstatSync returns EBUSY", (done) => {
+			testHelper.file("a");
+			testHelper.tick(() => {
+				const fs = require("graceful-fs");
+
+				const originalLstatSync = fs.lstatSync;
+				let busy = 0;
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any} */ (fs).lstatSync = (
+					/** @type {string} */ target,
+					// eslint-disable-next-line jsdoc/reject-any-type
+					/** @type {any[]} */ ...args
+				) => {
+					if (target.endsWith(`${path.sep}a`)) {
+						busy++;
+						throw makeEbusy();
+					}
+					return originalLstatSync(target, ...args);
+				};
+
+				const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
+				const a = directoryWatcher.watch(path.join(fixtures, "a"));
+				let missing = false;
+				a.on("initial-missing", () => {
+					missing = true;
+				});
+
+				testHelper.tick(500, () => {
+					// eslint-disable-next-line jsdoc/reject-any-type
+					/** @type {any} */ (fs).lstatSync = originalLstatSync;
+					const times = directoryWatcher.getTimes();
+					a.close();
+					expect(busy).toBeGreaterThan(0);
+					expect(missing).toBe(false);
+					expect(times[path.join(fixtures, "a")]).toBeGreaterThan(0);
+					done();
+				});
+			});
+		});
+	});
+
+	it("scans a directory with more entries than one stat chunk", (done) => {
+		const count = 700;
+		for (let i = 0; i < count; i++) testHelper.file(`f${i}`);
+		testHelper.tick(() => {
+			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
+			const last = directoryWatcher.watch(path.join(fixtures, `f${count - 1}`));
+			const poll = () => {
+				if (directoryWatcher.initialScan) {
+					setTimeout(poll, 50);
+					return;
+				}
+				const times = directoryWatcher.getTimes();
+				last.close();
+				for (let i = 0; i < count; i++) {
+					expect(times[path.join(fixtures, `f${i}`)]).toBeGreaterThan(0);
+				}
+				done();
+			};
+			poll();
+		});
+	});
+
+	it("stats the rest of a scan asynchronously when a stat is slow", (done) => {
+		const count = 20;
+		for (let i = 0; i < count; i++) testHelper.file(`s${i}`);
+		testHelper.tick(() => {
+			const fs = require("graceful-fs");
+
+			const originalLstatSync = fs.lstatSync;
+			const originalLstat = fs.lstat;
+			let syncCalls = 0;
+			let asyncCalls = 0;
+			// eslint-disable-next-line jsdoc/reject-any-type
+			/** @type {any} */ (fs).lstatSync = (
+				/** @type {string} */ target,
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any[]} */ ...args
+			) => {
+				// only entries of the fixtures: on macOS a watcher of the parent
+				// directory scans too
+				if (String(target).startsWith(fixtures + path.sep)) {
+					syncCalls++;
+					// emulate a network mount
+					const until = Date.now() + 2;
+					while (Date.now() < until);
+				}
+				return originalLstatSync(target, ...args);
+			};
+			// eslint-disable-next-line jsdoc/reject-any-type
+			/** @type {any} */ (fs).lstat = (
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any[]} */ ...args
+			) => {
+				if (String(args[0]).startsWith(fixtures + path.sep)) asyncCalls++;
+				// eslint-disable-next-line jsdoc/reject-any-type
+				return /** @type {any} */ (originalLstat)(...args);
+			};
+			const restore = () => {
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any} */ (fs).lstatSync = originalLstatSync;
+				// eslint-disable-next-line jsdoc/reject-any-type
+				/** @type {any} */ (fs).lstat = originalLstat;
+			};
+
+			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
+			// count the calls of the initial scan only: with polling, the
+			// next scan can start before a timer here would run
+			const originalOnScanFinished = directoryWatcher.onScanFinished;
+			/** @type {{ close: () => void } | undefined} */
+			let last;
+			let finished = false;
+			directoryWatcher.onScanFinished = function onScanFinished() {
+				if (!finished) {
+					finished = true;
+					restore();
+					const times = directoryWatcher.getTimes();
+					/** @type {unknown} */
+					let error;
+					try {
+						expect(syncCalls).toBe(1);
+						expect(asyncCalls).toBe(count - 1);
+						for (let i = 0; i < count; i++) {
+							expect(times[path.join(fixtures, `s${i}`)]).toBeGreaterThan(0);
+						}
+					} catch (err) {
+						error = err;
+					}
+					process.nextTick(() => {
+						if (last) last.close();
+						done(error);
+					});
+				}
+				return originalOnScanFinished.call(this);
+			};
+			last = directoryWatcher.watch(path.join(fixtures, `s${count - 1}`));
 		});
 	});
 

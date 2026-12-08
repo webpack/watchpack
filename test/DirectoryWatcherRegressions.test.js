@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const gracefulFs = require("graceful-fs");
 const getWatcherManager = require("../lib/getWatcherManager");
 const Watchpack = require("../lib/index");
 const TestHelper = require("./helpers/TestHelper");
@@ -88,12 +89,16 @@ describe("DirectoryWatcher", () => {
 		const dw = createDirectoryWatcher(fixtures);
 		const w = dw.watch(fixtures);
 		testHelper.tick(300, () => {
+			const readdir = jest.spyOn(gracefulFs, "readdir");
 			dw.doScan(false);
 			dw.doScan(false);
 			dw.doScan(false);
 			testHelper.tick(300, () => {
 				expect(dw.scanning).toBe(false);
 				expect(dw.scanAgain).toBe(false);
+				// the scan that ran and the one queued meanwhile, not discarded
+				expect(readdir.mock.calls.length).toBeGreaterThanOrEqual(2);
+				readdir.mockRestore();
 				w.close();
 				done();
 			});
@@ -232,6 +237,71 @@ describe("DirectoryWatcher", () => {
 		);
 		expect(dw._symlinkTargetWatchers.size).toBe(0);
 	});
+
+	it("should see a link to an ancestor of a directory named like `..app` as a cycle", () => {
+		testHelper.dir("..app");
+		const dir = path.join(fixtures, "..app");
+		const dw = createDirectoryWatcher(dir, { followSymlinks: true });
+		const w = dw.watch(dir);
+		expect(
+			dw.followSymlinkDirectory(
+				path.join(dir, "link"),
+				fs.realpathSync(fixtures),
+			),
+		).toBe(false);
+		w.close();
+	});
+
+	it("should complete a symlink resolution when closed meanwhile", (done) => {
+		const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
+		const w = dw.watch(fixtures);
+		dw.resolveSymlink(path.join(fixtures, "link"), (kind) => {
+			expect(kind).toBe("stale");
+			done();
+		});
+		w.close();
+	});
+
+	if (symlinksSupported) {
+		it("should complete a symlink resolution when closed while reading the target", (done) => {
+			testHelper.dir("a");
+			testHelper.dir(path.join("a", "target"));
+			const link = path.join(fixtures, "link");
+			fs.symlinkSync(path.join(fixtures, "a", "target"), link, "dir");
+			const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
+			// not the directory: without nested watching the scan resolves no
+			// symlink, so the only target stat is the one of this resolution
+			const w = dw.watch(path.join(fixtures, "other"));
+			const { stat } = gracefulFs;
+			/** @type {string[]} */
+			const closedDuringStat = [];
+			/**
+			 * @param {string} target target
+			 * @param {(err: NodeJS.ErrnoException | null, stats: import("fs").Stats) => void} callback callback
+			 */
+			const closeFirst = (target, callback) => {
+				closedDuringStat.push(target);
+				w.close();
+				stat(target, callback);
+			};
+			const spy = jest
+				.spyOn(gracefulFs, "stat")
+				.mockImplementationOnce(
+					/** @type {typeof gracefulFs.stat} */ (
+						/** @type {unknown} */ (closeFirst)
+					),
+				);
+			dw.resolveSymlink(link, (kind) => {
+				spy.mockRestore();
+				expect(closedDuringStat).toEqual([
+					fs.realpathSync(path.join(fixtures, "a", "target")),
+				]);
+				expect(dw.closed).toBe(true);
+				expect(kind).toBe("stale");
+				done();
+			});
+		});
+	}
 
 	if (IS_LINUX && !FORCES_POLLING) {
 		it("should not report existing NFD names as removed (SYQZKV9I)", (done) => {
@@ -501,6 +571,39 @@ describe("Watchpack with DirectoryWatcher", () => {
 				w.watch([], [dir], Date.now());
 				testHelper.tick(1000, () => {
 					testHelper.file(path.join("tree", "inner"));
+					testHelper.tick(1000, () => {
+						expect(changes).toContain(path.join(dir, "link", "inner"));
+						w.close();
+						done();
+					});
+				});
+			});
+		}
+
+		if (IS_LINUX) {
+			it("should follow a link into a directory named like the watched one in other case", (done) => {
+				testHelper.dir("Tree");
+				// `tree` is not `Tree` on a case-sensitive file system
+				testHelper.dir("tree");
+				testHelper.dir(path.join("tree", "pkg"));
+				testHelper.file(path.join("tree", "pkg", "inner"));
+				const dir = path.join(fixtures, "Tree");
+				fs.symlinkSync(
+					path.join(fixtures, "tree", "pkg"),
+					path.join(dir, "link"),
+					"dir",
+				);
+				const w = new Watchpack({
+					aggregateTimeout: 100,
+					followSymlinks: true,
+				});
+				/** @type {string[]} */
+				const changes = [];
+				w.on("change", (file) => changes.push(file));
+				w.watch([], [dir], Date.now());
+				testHelper.tick(1000, () => {
+					changes.length = 0;
+					testHelper.file(path.join("tree", "pkg", "inner"));
 					testHelper.tick(1000, () => {
 						expect(changes).toContain(path.join(dir, "link", "inner"));
 						w.close();

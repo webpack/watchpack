@@ -73,7 +73,12 @@ describe("reducePlan with symlinks", () => {
 				const checked = [];
 				const reduced = reducePlan(plan, 1, (target) => {
 					checked.push(target);
-					return fs.lstatSync(target).isSymbolicLink();
+					// as in watchEventSource: a path that is not there is no link
+					try {
+						return fs.lstatSync(target).isSymbolicLink();
+					} catch (_err) {
+						return false;
+					}
 				});
 				expect(checked).toContain(path.join(fixtures, "root", "link"));
 				expect(new Set(checked).size).toBe(checked.length);
