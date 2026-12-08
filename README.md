@@ -207,13 +207,13 @@ Emitted for every change to a watched file, to anything inside a watched directo
 
 `kind` tells what happened to `filePath`:
 
-| `kind`      | Meaning                                                                                         |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| `add`       | a watched file, or a path in `missing` (file or directory), appeared: created or moved in       |
-| `addDir`    | a directory appeared inside a watched directory, or a watched directory appeared again          |
-| `change`    | a file or directory that already existed changed, e.g. a watched directory changed before watch |
-| `unlink`    | a file inside a watched directory was removed (`mtime` is `null`)                               |
-| `unlinkDir` | a directory inside a watched directory was removed (`mtime` is `null`)                          |
+| `kind`       | Meaning                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `add`        | a watched file, or a path in `missing` (file or directory), appeared: created or moved in       |
+| `add-dir`    | a directory appeared inside a watched directory, or a watched directory appeared again          |
+| `change`     | a file or directory that already existed changed, e.g. a watched directory changed before watch |
+| `unlink`     | a file inside a watched directory was removed (`mtime` is `null`)                               |
+| `unlink-dir` | a directory inside a watched directory was removed (`mtime` is `null`)                          |
 
 The removal of a watched path itself is the [`remove`](#remove) event, not a `change`. With a [`startTime`](#watching-watch) in the past, the initial scan reports files that changed after it as `add`: watchpack has no earlier state to tell a new file from a modified one.
 
@@ -363,8 +363,8 @@ const watcherManager = getWatcherManager({});
 const watcher = watcherManager.watchDirectory("/project/src");
 
 watcher.on("change", (filePath, mtime, explanation, initial, kind) => {
-	// kind: "add", "addDir", "change", "unlink" or "unlinkDir"
-	// mtime is null for "unlink" and "unlinkDir"
+	// kind: "add", "add-dir", "change", "unlink" or "unlink-dir"
+	// mtime is null for "unlink" and "unlink-dir"
 	console.log(kind, filePath);
 });
 

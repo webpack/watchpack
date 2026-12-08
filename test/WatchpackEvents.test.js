@@ -82,14 +82,14 @@ describe("Watchpack events", () => {
 			events.find((event) => event[0] === kind && event[1] === file);
 		expect(find("add", path.join("dir", "a"))).toBeDefined();
 		expect(find("change", path.join("dir", "a"))).toBeDefined();
-		expect(find("addDir", path.join("dir", "sub"))).toBeDefined();
+		expect(find("add-dir", path.join("dir", "sub"))).toBeDefined();
 		expect(find("unlink", path.join("dir", "a"))).toEqual([
 			"unlink",
 			path.join("dir", "a"),
 			null,
 		]);
-		expect(find("unlinkDir", path.join("dir", "sub"))).toEqual([
-			"unlinkDir",
+		expect(find("unlink-dir", path.join("dir", "sub"))).toEqual([
+			"unlink-dir",
 			path.join("dir", "sub"),
 			null,
 		]);

@@ -395,7 +395,7 @@ declare namespace DirectoryWatcher {
 }
 import { EventEmitter } from "events";
 /** @typedef {"add" | "change"} FileChangeKind */
-/** @typedef {"add" | "addDir" | "change" | "unlink" | "unlinkDir"} ChangeKind */
+/** @typedef {"add" | "add-dir" | "change" | "unlink" | "unlink-dir"} ChangeKind */
 /**
  * @typedef {object} FileWatcherEvents
  * @property {(type: EventType) => void} initial-missing initial missing event
@@ -470,7 +470,7 @@ type EventMap = import("./index").EventMap;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type EventSourceWatcher = import("./watchEventSource").Watcher;
 type FileChangeKind = "add" | "change";
-type ChangeKind = "add" | "addDir" | "change" | "unlink" | "unlinkDir";
+type ChangeKind = "add" | "add-dir" | "change" | "unlink" | "unlink-dir";
 type FileWatcherEvents = {
 	/**
 	 * initial missing event
