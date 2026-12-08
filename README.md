@@ -6,141 +6,320 @@ Wrapper library for directory and file watching.
 [![Codecov](https://codecov.io/gh/webpack/watchpack/graph/badge.svg?token=8xk2OrrxWm)](https://codecov.io/gh/webpack/watchpack)
 [![Downloads](https://img.shields.io/npm/dm/watchpack.svg)](https://www.npmjs.com/package/watchpack)
 
-## Concept
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Concept](#concept)
+- [Options](#options)
+- [Watching: `watch()`](#watching-watch)
+- [Events](#events)
+- [Methods](#methods)
+- [Utilities](#utilities)
+- [Environment variables](#environment-variables)
+- [Low-level watchers (internal)](#low-level-watchers-internal)
 
-watchpack high level API doesn't map directly to watchers. Instead a three level architecture ensures that for each directory only a single watcher exists.
+## Install
 
-- The high level API requests `DirectoryWatchers` from a `WatcherManager`, which ensures that only a single `DirectoryWatcher` per directory is created.
-- A user-faced `Watcher` can be obtained from a `DirectoryWatcher` and provides a filtered view on the `DirectoryWatcher`.
-- Reference-counting is used on the `DirectoryWatcher` and `Watcher` to decide when to close them.
-- The real watchers are created by the `DirectoryWatcher`.
-- Files are never watched directly. This should keep the watcher count low.
-- Watching can be started in the past. This way watching can start after file reading.
-- Symlinks are not followed, instead the symlink is watched.
+```sh
+npm install watchpack
+```
 
-## API
+## Quick start
 
-```javascript
+```js
 const Watchpack = require("watchpack");
 
-const wp = new Watchpack({
-	// options:
-	aggregateTimeout: 1000,
-	// fire "aggregated" event when after a change for 1000ms no additional change occurred
-	// aggregated defaults to undefined, which doesn't fire an "aggregated" event
+const wp = new Watchpack({ aggregateTimeout: 300, ignored: "**/node_modules" });
 
-	poll: true,
-	// poll: true - use polling with the default interval
-	// poll: 10000 - use polling with an interval of 10s
-	// poll defaults to undefined, which prefer native watching methods
-	// Note: enable polling when watching on a network path
-	// When WATCHPACK_POLLING environment variable is set it will override this option
-
-	followSymlinks: true,
-	// true: follows symlinks and watches symlinks and real files
-	//   (This makes sense when symlinks has not been resolved yet, comes with a performance hit)
-	// false (default): watches only specified item they may be real files or symlinks
-	//   (This makes sense when symlinks has already been resolved)
-
-	ignored: "**/.git",
-	// ignored: "string" - a glob pattern for files or folders that should not be watched
-	// ignored: ["string", "string"] - multiple glob patterns that should be ignored
-	// ignored: ["string", /regexp/] - a mix of glob patterns and regular expressions that should be ignored
-	// ignored: /regexp/ - a regular expression for files or folders that should not be watched
-	// ignored: (entry) => boolean - an arbitrary function which must return truthy to ignore an entry
-	// For all cases expect the arbitrary function the path will have path separator normalized to '/'.
-	// All subdirectories are ignored too
-});
-
-// Watchpack.prototype.watch({
-//   files: Iterable<string>,
-//   directories: Iterable<string>,
-//   missing: Iterable<string>,
-//   startTime?: number
-// })
 wp.watch({
-	files: listOfFiles,
-	directories: listOfDirectories,
-	missing: listOfNotExistingItems,
+	files: ["/project/package.json"],
+	directories: ["/project/src"],
+	missing: ["/project/src/generated.js"],
 	startTime: Date.now() - 10000,
-});
-// starts watching these files and directories
-// calling this again will override the files and directories
-// files: can be files or directories, for files: content and existence changes are tracked
-//        for directories: only existence and timestamp changes are tracked
-// directories: only directories, directory content (and content of children, ...) and
-//              existence changes are tracked.
-//              assumed to exist, when directory is not found without further information a remove event is emitted
-// missing: can be files or directories,
-//          only existence changes are tracked
-//          expected to not exist, no remove event is emitted when not found initially
-// files and directories are assumed to exist, when they are not found without further information a remove event is emitted
-// missing is assumed to not exist and no remove event is emitted
-
-wp.on("change", (filePath, mtime, explanation) => {
-	// filePath: the changed file
-	// mtime: last modified time for the changed file
-	// explanation: textual information how this change was detected
-});
-
-wp.on("remove", (filePath, explanation) => {
-	// filePath: the removed file or directory
-	// explanation: textual information how this change was detected
 });
 
 wp.on("aggregated", (changes, removals) => {
-	// changes: a Set of all changed files
-	// removals: a Set of all removed files
-	// watchpack gives up ownership on these Sets.
+	console.log("changed:", [...changes]);
+	console.log("removed:", [...removals]);
 });
 
-// Watchpack.prototype.pause()
-wp.pause();
-// stops emitting events, but keeps watchers open
-// next "watch" call can reuse the watchers
-// The watcher will keep aggregating events
-// which can be received with getAggregated()
-
-// Watchpack.prototype.close()
+// later
 wp.close();
-// stops emitting events and closes all watchers
+```
 
-// Watchpack.prototype.getAggregated(): { changes: Set<string>, removals: Set<string> }
+## Concept
+
+watchpack's high-level API doesn't map directly to OS watchers. Instead, a three-level design makes sure there is only one watcher per directory:
+
+- The high-level API requests `DirectoryWatcher`s from a `WatcherManager`, which creates at most one `DirectoryWatcher` per directory.
+- A user-facing `Watcher` is obtained from a `DirectoryWatcher` and gives a filtered view of it.
+- Reference counting on the `DirectoryWatcher` and `Watcher` decides when to close them.
+- The real OS watchers are created by the `DirectoryWatcher`.
+- Files are never watched directly; their directory is. This keeps the number of watchers low.
+- Watching can start in the past (`startTime`), so it can start after files were read without missing a change in between.
+- Symlinks are not followed by default; the symlink itself is watched (see [`followSymlinks`](#followsymlinks)).
+
+## Options
+
+All options are optional and passed to the constructor:
+
+```js
+const wp = new Watchpack({
+	aggregateTimeout: 200,
+	poll: undefined,
+	followSymlinks: false,
+	ignored: undefined,
+});
+```
+
+| Option                                  | Type                                                            | Default     | Description                                                            |
+| --------------------------------------- | --------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------- |
+| [`aggregateTimeout`](#aggregatetimeout) | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires. |
+| [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                      |
+| [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
+| [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
+
+### `aggregateTimeout`
+
+How long to wait, in milliseconds, after a change before emitting `aggregated`. Every further change restarts the timer, so a burst of changes results in one event.
+
+```js
+// emit "aggregated" once 1s passed without another change
+const wp = new Watchpack({ aggregateTimeout: 1000 });
+```
+
+### `poll`
+
+- `undefined` or `false` (default): use native file system events.
+- `true`: poll with the default interval (about 5s).
+- A number: poll with that interval in milliseconds.
+
+Polling is useful where native events don't work, such as network file systems, some Docker volumes and WSL paths. The [`WATCHPACK_POLLING`](#environment-variables) environment variable overrides this option.
+
+```js
+// poll every second, e.g. for a network share
+const wp = new Watchpack({ poll: 1000 });
+```
+
+### `followSymlinks`
+
+- `false` (default): watches exactly the paths given, whether they are real files or symlinks. Use this when symlinks are already resolved.
+- `true`: also follows symlinks and watches their targets, so changes to the target are noticed. This costs some performance. Which path the events report depends on what was watched:
+  - a path in `directories` that is itself a symlink: `change` reports the target's real path, `aggregated` the watched directory;
+  - a symlink inside a watched directory (`/project/src/link` pointing to `/other`): `change` reports the path through the link, such as `/project/src/link/foo`, and `aggregated` the watched directory;
+  - a file passed in `files` through a symlink: both report the path you passed.
+
+```js
+// node_modules/my-lib is a symlink to ../packages/my-lib
+const wp = new Watchpack({ followSymlinks: true });
+wp.watch({ directories: ["/project/node_modules/my-lib"] });
+// a change to /project/packages/my-lib/index.js emits
+// "change" with /project/packages/my-lib/index.js and
+// "aggregated" with /project/node_modules/my-lib
+
+wp.watch({ files: ["/project/node_modules/my-lib/index.js"] });
+// the same change emits "change" and "aggregated" with
+// /project/node_modules/my-lib/index.js
+```
+
+### `ignored`
+
+Paths that are not watched. A glob also matches everything inside a matching directory: `**/cache` ignores `/project/cache/file` too. A regular expression or function is tested against each path on its own, so it has to match the paths inside the directory as well (`/\/cache(\/|$)/` instead of `/\/cache$/`). Otherwise a file inside the directory that is passed to `watch()` explicitly is still watched.
+
+- A string is a glob pattern (`**`, `*`, `?`, `{a,b}` and `[...]` are supported).
+- A `RegExp` is tested against the path.
+- An array may mix globs and regular expressions.
+- A function receives the path and returns `true` to ignore it.
+
+For globs and regular expressions, path separators are normalized to `/` first, also on Windows. A function receives the path as it is.
+
+```js
+// a glob
+new Watchpack({ ignored: "**/node_modules" });
+
+// several globs
+new Watchpack({ ignored: ["**/node_modules", "**/.git"] });
+
+// a regular expression
+new Watchpack({ ignored: /\.(log|tmp)$/ });
+
+// globs and regular expressions together
+new Watchpack({ ignored: ["**/dist", /\.swp$/] });
+
+// a function
+new Watchpack({
+	ignored: (filePath) => filePath.includes(`${require("path").sep}cache`),
+});
+```
+
+## Watching: `watch()`
+
+```js
+wp.watch({ files, directories, missing, startTime });
+```
+
+Starts watching. Each call replaces what the previous call watched; watchers that are still needed are reused.
+
+| Property      | Type               | Description                                                                                                                                                                                                        |
+| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `files`       | `Iterable<string>` | Files whose content and existence are tracked. A directory listed here is tracked only for existence and timestamp changes, not its content. Expected to exist: a `remove` event is emitted when one is not found. |
+| `directories` | `Iterable<string>` | Directories whose content, the content of their subdirectories, and their existence are tracked. Expected to exist: a `remove` event is emitted when one is not found.                                             |
+| `missing`     | `Iterable<string>` | Files or directories that are expected not to exist. Only their existence is tracked: a `change` event is emitted when one appears. No `remove` event is emitted when one is not found at the start.               |
+| `startTime`   | `number`           | Optional. A timestamp in ms. Changes made after this time but before watching started are reported too.                                                                                                            |
+
+All paths must be absolute.
+
+```js
+const fs = require("fs");
+
+const startTime = Date.now();
+const config = fs.readFileSync("/project/config.json", "utf8");
+// ... time passes while the config is processed ...
+
+// a change made to config.json after `startTime` is still reported
+wp.watch({ files: ["/project/config.json"], startTime });
+```
+
+```js
+// a file that may be created later, e.g. an optional override
+wp.watch({ missing: ["/project/config.local.json"] });
+wp.on("change", (filePath) => {
+	// called when /project/config.local.json appears
+});
+```
+
+The older form `wp.watch(files, directories, startTime)` is still supported.
+
+## Events
+
+### `change`
+
+```js
+wp.on("change", (filePath, mtime, explanation) => {
+	// filePath: the changed file or directory
+	// mtime: its last modification time, or null if it was removed inside a watched directory
+	// explanation: how the change was detected, e.g. "change", "rename" or "scan (file)"
+});
+```
+
+Emitted for every change to a watched file, to anything inside a watched directory, or when a missing item appears.
+
+### `remove`
+
+```js
+wp.on("remove", (filePath, explanation) => {
+	// filePath: the removed file or directory
+	// explanation: how the removal was detected
+});
+```
+
+Emitted when a watched file or directory is removed.
+
+### `aggregated`
+
+```js
+wp.on("aggregated", (changes, removals) => {
+	// changes: Set of watched paths that changed
+	// removals: Set of watched paths that were removed
+	// watchpack gives up ownership of these Sets
+	for (const watchedPath of changes) invalidate(watchedPath);
+});
+```
+
+Emitted after [`aggregateTimeout`](#aggregatetimeout) ms without another change. The Sets hold the paths passed to `watch()`, not the files inside them: a change to `/project/src/index.js` in the watched directory `/project/src` adds `/project/src`. Use the `change` event to get the individual files. A path is in only one of the two Sets: the later event wins.
+
+## Methods
+
+### `pause()`
+
+Stops emitting events but keeps the watchers open. Changes are still collected and can be read with [`getAggregated()`](#getaggregated). The next `watch()` call reuses the open watchers.
+
+```js
+wp.pause();
+// ... a build runs, files change ...
 const { changes, removals } = wp.getAggregated();
-// returns the current aggregated info and removes that from the watcher
-// The next aggregated event won't include that info and will only emitted
-// when futher changes happen
-// Can also be used when paused.
+wp.watch({ files, directories, missing });
+```
 
-// Watchpack.prototype.collectTimeInfoEntries(fileInfoEntries: Map<string, Entry>, directoryInfoEntries: Map<string, Entry>)
-wp.collectTimeInfoEntries(fileInfoEntries, directoryInfoEntries);
-// collects time info objects for all known files and directories
-// this include info from files not directly watched
-// key: absolute path, value: object with { safeTime, timestamp }
-// safeTime: a point in time at which it is safe to say all changes happened before that
-// timestamp: only for files, the mtime timestamp of the file
+### `close()`
 
-// Watchpack.prototype.getTimeInfoEntries()
-const fileTimes = wp.getTimeInfoEntries();
-// returns a Map with all known time info objects for files and directories
-// similar to collectTimeInfoEntries but returns a single map with all entries
+Stops emitting events and closes all watchers.
 
-// (deprecated)
-// Watchpack.prototype.getTimes()
-const fileTimesOld = wp.getTimes();
-// returns an object with all known change times for files
-// this include timestamps from files not directly watched
-// key: absolute path, value: timestamp as number
+```js
+process.on("SIGINT", () => wp.close());
+```
+
+### `getAggregated()`
+
+Returns `{ changes, removals }`, the changes collected since the last `aggregated` event, and clears them. The next `aggregated` event fires only for later changes. Works while paused.
+
+```js
+const { changes, removals } = wp.getAggregated();
+```
+
+### `getTimeInfoEntries()`
+
+Returns a `Map` from absolute path to time info for every known file and directory, including those inside watched directories that were not listed directly.
+
+```js
+const entries = wp.getTimeInfoEntries();
+const info = entries.get("/project/src/index.js");
+// { safeTime, timestamp, accuracy } for an existing file,
+// null for a watched file that does not exist,
+// undefined for a path watchpack knows nothing about
+```
+
+Entries appear once the initial scan of the containing directory is done. Right after `watch()`, a watched file can still be `undefined`, even if it exists, and a missing one turns `null` only after the scan. `Watchpack` has no event that marks the end of the initial scan: neither the first event nor a short wait guarantees it, as the scan can report one file before it reaches the next. Code that reads the entries must handle `undefined` and not take it as proof that a path is unknown or missing.
+
+- `safeTime`: a point in time before which all changes to the file happened.
+- `timestamp`: the file's `mtime`. Present for files only.
+
+### `collectTimeInfoEntries(fileInfoEntries, directoryInfoEntries)`
+
+Like `getTimeInfoEntries()`, but adds the entries for files and directories to two `Map`s you pass in.
+
+```js
+const files = new Map();
+const directories = new Map();
+wp.collectTimeInfoEntries(files, directories);
+```
+
+### `getTimes()` (deprecated)
+
+Returns an object from absolute path to the change time (a number) for all known files. Use `getTimeInfoEntries()` instead.
+
+```js
+const times = wp.getTimes();
+```
+
+## Utilities
+
+### `Watchpack.util.globToRegExp(glob)`
+
+Returns the regular expression source watchpack uses for a glob in [`ignored`](#ignored). The source has no `^` or `$` anchors.
+
+```js
+const Watchpack = require("watchpack");
+
+const source = Watchpack.util.globToRegExp("**/*.js");
+const regexp = new RegExp(`^${source}$`);
+regexp.test("src/index.js"); // true
 ```
 
 ## Environment variables
 
-- `WATCHPACK_POLLING`: when set, overrides the `poll` option (see above).
-- `WATCHPACK_RETRIES`: number of times to retry `fs.lstat` when it returns
-  `EBUSY` (default: `3`). Useful on Windows where anti-virus scanners,
-  indexers or editors briefly lock files — without retries watchpack would
-  see a spurious `remove` and stop tracking the file. Set to `0` or
-  `"false"` to disable retrying.
+| Variable                              | Description                                                                                                                                                                                                                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WATCHPACK_POLLING`                   | Turns polling on, overriding the [`poll`](#poll) option: `true` polls with the default interval, a number sets the interval in ms. When it is unset or `false`, the `poll` option applies.                                                                                                       |
+| `WATCHPACK_RETRIES`                   | How many times `fs.lstat` is retried when it fails with `EBUSY` (default `3`). On Windows, antivirus scanners, indexers and editors briefly lock files; without retries watchpack would report a false `remove`. Set to `0` or `false` to turn retries off.                                      |
+| `WATCHPACK_WATCHER_LIMIT`             | macOS and Windows only: the number of OS watchers watchpack opens before it combines them into recursive watchers. Defaults to `20` on macOS and `10000` on Windows. Linux ignores it: there every watched directory has its own watcher, limited by the system (`fs.inotify.max_user_watches`). |
+| `WATCHPACK_RECURSIVE_WATCHER_LOGGING` | When set, logs to stderr how recursive watchers dispatch events. For debugging.                                                                                                                                                                                                                  |
+| `WATCHPACK_RESCAN_ON_RESTART`         | When set, directories are rescanned after the shared event stream restarts, so events lost during the restart are found. Always on for macOS.                                                                                                                                                    |
+| `WATCHPACK_RESCAN_DELAY`              | Delay in ms before that rescan (default `200`).                                                                                                                                                                                                                                                  |
+
+```sh
+# poll every 500ms, e.g. inside a Docker container
+WATCHPACK_POLLING=500 npx webpack --watch
+```
 
 ## Low-level watchers (internal)
 
