@@ -298,7 +298,7 @@ const entries = wp.getTimeInfoEntries();
 
 ### Reading events with `for await`
 
-`Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) turns any event into an async iterator. Each iteration yields the event's arguments as an array. `events.on()` needs Node.js 12.16+; the `signal` option and the global `AbortController` used below need Node.js 15.4+.
+`Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) turns any event into an async iterator. Each iteration yields the event's arguments as an array. `events.on()` needs Node.js 12.16+ on 12.x, or 13.6+; the `signal` option and the global `AbortController` used below need Node.js 15.4+.
 
 ```js
 const { on } = require("events");
@@ -322,8 +322,8 @@ wp.watch({ files: ["/project/src/index.js"], startTime: Date.now() });
 const ac = new AbortController();
 logChanges(wp, ac.signal);
 
-// later, to stop:
-ac.abort();
+// stop on Ctrl+C
+process.on("SIGINT", () => ac.abort());
 ```
 
 Leaving the loop with `ac.abort()` or `break` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued and delivered on the next iterations; events still queued when the loop ends are dropped.
