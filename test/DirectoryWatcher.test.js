@@ -598,4 +598,31 @@ describe("DirectoryWatcher", () => {
 			last = directoryWatcher.watch(path.join(fixtures, `s${count - 1}`));
 		});
 	});
+
+	it("keeps notifying the other watchers of a path when one closes", (done) => {
+		const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
+		testHelper.file("a");
+		testHelper.tick(1000, () => {
+			const target = path.join(fixtures, "a");
+			const first = directoryWatcher.watch(target);
+			const second = directoryWatcher.watch(target);
+			const third = directoryWatcher.watch(target);
+			first.on("change", () => {
+				done(new Error("a closed watcher was notified"));
+			});
+			second.close();
+			first.close();
+			third.on("change", (mtime) => {
+				expect(typeof mtime).toBe("number");
+				expect(directoryWatcher.closed).toBe(false);
+				third.close();
+				// the last watcher releases the directory watcher
+				expect(directoryWatcher.closed).toBe(true);
+				done();
+			});
+			testHelper.tick(() => {
+				testHelper.file("a");
+			});
+		});
+	});
 });

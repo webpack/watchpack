@@ -235,6 +235,7 @@ declare class WatchpackFileWatcher {
 		watcher: Watcher<FileWatcherEvents>,
 		files: string | string[],
 	);
+	watchpack: Watchpack;
 	/** @type {string[]} */
 	files: string[];
 	watcher: import("./DirectoryWatcher").Watcher<
@@ -257,6 +258,7 @@ declare class WatchpackDirectoryWatcher {
 		watcher: Watcher<DirectoryWatcherEvents>,
 		directories: string,
 	);
+	watchpack: Watchpack;
 	/** @type {string[]} */
 	directories: string[];
 	watcher: import("./DirectoryWatcher").Watcher<
