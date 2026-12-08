@@ -15,6 +15,7 @@ Wrapper library for directory and file watching.
 - [Methods](#methods)
 - [Utilities](#utilities)
 - [Environment variables](#environment-variables)
+- [Low-level watchers (internal)](#low-level-watchers-internal)
 
 ## Install
 
@@ -319,3 +320,67 @@ regexp.test("src/index.js"); // true
 # poll every 500ms, e.g. inside a Docker container
 WATCHPACK_POLLING=500 npx webpack --watch
 ```
+
+## Low-level watchers (internal)
+
+`Watchpack` is built on per-directory watchers. They can be used directly, but they are internal: their API may change in any release, without a major version. Prefer the `Watchpack` class.
+
+```js
+const path = require("path");
+const getWatcherManager = require("watchpack/lib/getWatcherManager");
+
+// one manager per options object; `ignored` must be a function here
+const watcherManager = getWatcherManager({});
+
+// a directory and everything inside it
+const watcher = watcherManager.watchDirectory("/project/src");
+
+watcher.on("change", (filePath, mtime, explanation, initial, kind) => {
+	// kind: "add", "addDir", "change", "unlink" or "unlinkDir"
+	// mtime is null for "unlink" and "unlinkDir"
+	console.log(kind, filePath);
+});
+
+// called once the initial scan of the directory, and of the
+// subdirectories watched then, is done
+watcher.directoryWatcher.whenReady(() => {
+	console.log("ready");
+});
+
+// a single file
+const fileWatcher = watcherManager.watchFile(
+	path.join("/project/src", "index.js"),
+);
+
+fileWatcher.on("change", (mtime, explanation, initial, kind) => {
+	// kind: "add" when the file appeared, "change" otherwise
+});
+fileWatcher.on("remove", (explanation) => {});
+
+// later
+watcher.close();
+fileWatcher.close();
+```
+
+### Change kinds
+
+The last argument of `change` tells what happened:
+
+| Kind        | Directory watchers      | File watchers     |
+| ----------- | ----------------------- | ----------------- |
+| `add`       | a file was added        | the file appeared |
+| `addDir`    | a directory was added   | –                 |
+| `change`    | a file changed          | the file changed  |
+| `unlink`    | a file was removed      | – (see `remove`)  |
+| `unlinkDir` | a directory was removed | – (see `remove`)  |
+
+Entries found by the initial scan are reported only when they changed after the watcher's start time (the second argument of `watchDirectory()` and `watchFile()`).
+
+### `whenReady(callback)`
+
+`directoryWatcher.whenReady(callback)` calls back once:
+
+- the initial scan of the directory is done, and
+- the initial scans of the subdirectories watched at that point are done.
+
+It also calls back when the directory does not exist or when the watcher is closed first. When the watcher is already ready, it calls back right away.
