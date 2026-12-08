@@ -169,6 +169,8 @@ describe("Watchpack events", () => {
 		testHelper.dir("p");
 		testHelper.dir("outside");
 		testHelper.file(path.join("outside", "old"));
+		testHelper.dir(path.join("outside", "sub"));
+		testHelper.file(path.join("outside", "sub", "deep"));
 		await tick(1000);
 		// the same options: both share one watcher per directory
 		const options = { poll: 1000, aggregateTimeout: 50 };
@@ -188,6 +190,8 @@ describe("Watchpack events", () => {
 		const expected = [
 			`add-dir ${path.join("p", "new")}`,
 			`add ${path.join("p", "new", "old")}`,
+			`add-dir ${path.join("p", "new", "sub")}`,
+			`add ${path.join("p", "new", "sub", "deep")}`,
 		];
 		await waitFor(() => expected.every((event) => events.includes(event)));
 		parent.close();
