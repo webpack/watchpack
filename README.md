@@ -302,18 +302,12 @@ const entries = wp.getTimeInfoEntries();
 
 ```js
 const { on } = require("events");
+const Watchpack = require("watchpack");
 
-async function watchChanges(wp) {
-	const ac = new AbortController();
-
-	wp.watch({ files, directories, missing, startTime: Date.now() });
-
+async function logChanges(wp, signal) {
 	try {
-		for await (const [changes, removals] of on(wp, "aggregated", {
-			signal: ac.signal,
-		})) {
+		for await (const [changes, removals] of on(wp, "aggregated", { signal })) {
 			console.log("changed:", [...changes], "removed:", [...removals]);
-			if (shouldStop) break;
 		}
 	} catch (err) {
 		if (err.name !== "AbortError") throw err;
@@ -321,9 +315,18 @@ async function watchChanges(wp) {
 		wp.close();
 	}
 }
+
+const wp = new Watchpack();
+wp.watch({ files: ["/project/src/index.js"], startTime: Date.now() });
+
+const ac = new AbortController();
+logChanges(wp, ac.signal);
+
+// later, to stop:
+ac.abort();
 ```
 
-Leaving the loop with `break` or `ac.abort()` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued and delivered on the next iterations; events still queued when the loop ends are dropped.
+Leaving the loop with `ac.abort()` or `break` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued and delivered on the next iterations; events still queued when the loop ends are dropped.
 
 ### Examples
 
