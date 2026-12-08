@@ -4,6 +4,8 @@ declare namespace _exports {
 		DirectoryWatcher,
 		DirectoryWatcherEvents,
 		FileWatcherEvents,
+		ChangeKind,
+		FileChangeKind,
 		EventMap,
 		Watcher,
 		IgnoredFunction,
@@ -32,6 +34,8 @@ type DirectoryWatcher = import("./DirectoryWatcher");
 type DirectoryWatcherEvents =
 	import("./DirectoryWatcher").DirectoryWatcherEvents;
 type FileWatcherEvents = import("./DirectoryWatcher").FileWatcherEvents;
+type ChangeKind = import("./DirectoryWatcher").ChangeKind;
+type FileChangeKind = import("./DirectoryWatcher").FileChangeKind;
 type EventMap = Record<string, (...args: any[]) => any>;
 type Watcher<T extends EventMap> = import("./DirectoryWatcher").Watcher<T>;
 type IgnoredFunction = (item: string) => boolean;
@@ -101,9 +105,14 @@ type WatchMethodOptions = {
 type Times = Record<string, number>;
 type WatchpackEvents = {
 	/**
-	 * change event
+	 * change event, `kind` tells what happened
 	 */
-	change: (file: string, mtime: number, type: EventType) => void;
+	change: (
+		file: string,
+		mtime: number,
+		type: EventType,
+		kind: ChangeKind,
+	) => void;
 	/**
 	 * remove event
 	 */
@@ -112,6 +121,10 @@ type WatchpackEvents = {
 	 * aggregated event
 	 */
 	aggregated: (changes: Changes, removals: Removals) => void;
+	/**
+	 * ready event, once the initial scans of a `watch()` call are done
+	 */
+	ready: () => void;
 };
 type WatchpackExports = typeof Watchpack & {
 	util: {
@@ -120,18 +133,24 @@ type WatchpackExports = typeof Watchpack & {
 };
 /**
  * @typedef {object} WatchpackEvents
- * @property {(file: string, mtime: number, type: EventType) => void} change change event
+ * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind) => void} change change event, `kind` tells what happened
  * @property {(file: string, type: EventType) => void} remove remove event
  * @property {(changes: Changes, removals: Removals) => void} aggregated aggregated event
+ * @property {() => void} ready ready event, once the initial scans of a `watch()` call are done
  */
 /**
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
  */
 declare class Watchpack extends EventEmitter<{
 	/**
-	 * change event
+	 * change event, `kind` tells what happened
 	 */
-	change: [file: string, mtime: number, type: EventType];
+	change: [
+		file: string,
+		mtime: number,
+		type: EventType,
+		kind: import("./DirectoryWatcher").ChangeKind,
+	];
 	/**
 	 * remove event
 	 */
@@ -140,6 +159,10 @@ declare class Watchpack extends EventEmitter<{
 	 * aggregated event
 	 */
 	aggregated: [changes: Changes, removals: Removals];
+	/**
+	 * ready event, once the initial scans of a `watch()` call are done
+	 */
+	ready: [];
 }> {
 	/**
 	 * @param {WatchOptions=} options options
@@ -167,6 +190,7 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
+	_watchId: number;
 	/**
 	 * @overload
 	 * @param {Iterable<string>} arg1 files
@@ -185,6 +209,11 @@ declare class Watchpack extends EventEmitter<{
 	 * @returns {void}
 	 */
 	watch(arg1: WatchMethodOptions): void;
+	/**
+	 * Emits "ready" once the directory watchers of the latest `watch()` call
+	 * have done their initial scans, including the nested directories.
+	 */
+	_waitForReady(): void;
 	close(): void;
 	pause(): void;
 	/**
@@ -212,8 +241,15 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {number} mtime mtime
 	 * @param {string} file file
 	 * @param {EventType} type type
+	 * @param {ChangeKind} kind what happened to the file or directory
 	 */
-	_onChange(item: string, mtime: number, file: string, type: EventType): void;
+	_onChange(
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
 	/**
 	 * @param {string} item item
 	 * @param {string} file file

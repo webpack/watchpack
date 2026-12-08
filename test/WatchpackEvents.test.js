@@ -1,0 +1,180 @@
+"use strict";
+
+const path = require("path");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+/** @typedef {import("../lib/DirectoryWatcher").ChangeKind} ChangeKind */
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "ready" event
+ */
+const ready = (wp) =>
+	new Promise((resolve) => {
+		wp.once("ready", () => resolve(undefined));
+	});
+
+/**
+ * @param {number} ms delay
+ * @returns {Promise<void>} resolves after the delay
+ */
+const tick = (ms) =>
+	new Promise((resolve) => {
+		testHelper.tick(ms, resolve);
+	});
+
+describe("Watchpack events", () => {
+	beforeEach((done) => {
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		testHelper.after(done);
+	});
+
+	it("passes the change kind for files and directories in a directory", async () => {
+		testHelper.dir("dir");
+		await tick(200);
+		const wp = new Watchpack({ aggregateTimeout: 100 });
+		/** @type {[ChangeKind, string, number | null][]} */
+		const events = [];
+		wp.on("change", (file, mtime, _explanation, kind) => {
+			events.push([kind, path.relative(fixtures, file), mtime]);
+		});
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await ready(wp);
+		const steps = [
+			() => testHelper.file(path.join("dir", "a")),
+			() => testHelper.file(path.join("dir", "a")),
+			() => testHelper.dir(path.join("dir", "sub")),
+			() => testHelper.remove(path.join("dir", "a")),
+			() => testHelper.remove(path.join("dir", "sub")),
+		];
+		for (const step of steps) {
+			step();
+			await tick(300);
+		}
+		wp.close();
+		/**
+		 * @param {ChangeKind} kind kind
+		 * @param {string} file file
+		 * @returns {[ChangeKind, string, number | null] | undefined} first matching event
+		 */
+		const find = (kind, file) =>
+			events.find((event) => event[0] === kind && event[1] === file);
+		expect(find("add", path.join("dir", "a"))).toBeDefined();
+		expect(find("change", path.join("dir", "a"))).toBeDefined();
+		expect(find("addDir", path.join("dir", "sub"))).toBeDefined();
+		expect(find("unlink", path.join("dir", "a"))).toEqual([
+			"unlink",
+			path.join("dir", "a"),
+			null,
+		]);
+		expect(find("unlinkDir", path.join("dir", "sub"))).toEqual([
+			"unlinkDir",
+			path.join("dir", "sub"),
+			null,
+		]);
+	});
+
+	it("passes the change kind for a watched file", async () => {
+		const wp = new Watchpack({ aggregateTimeout: 100 });
+		/** @type {ChangeKind[]} */
+		const kinds = [];
+		wp.on("change", (_file, _mtime, _explanation, kind) => {
+			kinds.push(kind);
+		});
+		wp.watch({ missing: [path.join(fixtures, "a")] });
+		await ready(wp);
+		testHelper.file("a");
+		await tick(300);
+		testHelper.file("a");
+		await tick(300);
+		wp.close();
+		expect(kinds[0]).toBe("add");
+		expect(kinds).toContain("change");
+	});
+
+	it("emits ready after the initial scan, with the time info complete", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "sub", "deep"));
+		testHelper.file("a");
+		await tick(200);
+		const wp = new Watchpack({});
+		let readyCount = 0;
+		wp.on("ready", () => {
+			readyCount++;
+		});
+		wp.watch({
+			files: [path.join(fixtures, "a")],
+			directories: [path.join(fixtures, "dir")],
+		});
+		// a listener added after `watch()` still hears it
+		await ready(wp);
+		const entries = wp.getTimeInfoEntries();
+		expect(entries.get(path.join(fixtures, "a"))).toBeTruthy();
+		expect(entries.get(path.join(fixtures, "dir", "sub", "deep"))).toBeTruthy();
+		await tick(100);
+		expect(readyCount).toBe(1);
+		wp.close();
+	});
+
+	it("emits ready once per watch() call, only for the latest", async () => {
+		testHelper.dir("dir");
+		await tick(200);
+		const wp = new Watchpack({});
+		let readyCount = 0;
+		wp.on("ready", () => {
+			readyCount++;
+		});
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await tick(300);
+		expect(readyCount).toBe(1);
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await tick(300);
+		expect(readyCount).toBe(2);
+		wp.close();
+	});
+
+	it("emits ready for missing paths", async () => {
+		const wp = new Watchpack({});
+		wp.watch({
+			missing: [path.join(fixtures, "nope")],
+			directories: [path.join(fixtures, "missing-dir")],
+		});
+		await ready(wp);
+		expect(wp.getTimeInfoEntries().get(path.join(fixtures, "nope"))).toBeNull();
+		wp.close();
+	});
+
+	it("does not emit ready when closed or paused first", async () => {
+		testHelper.dir("dir");
+		await tick(200);
+		const wp = new Watchpack({});
+		let readyCount = 0;
+		wp.on("ready", () => {
+			readyCount++;
+		});
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		wp.pause();
+		await tick(300);
+		const wp2 = new Watchpack({});
+		wp2.on("ready", () => {
+			readyCount++;
+		});
+		wp2.watch({ directories: [path.join(fixtures, "dir")] });
+		wp2.close();
+		await tick(300);
+		expect(readyCount).toBe(0);
+		wp.close();
+	});
+});

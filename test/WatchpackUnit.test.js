@@ -142,7 +142,7 @@ describe("Watchpack unit", () => {
 		const w = new Watchpack({ aggregateTimeout: 100000 });
 		// Simulate an internal change event while not paused to start the timer
 		w.paused = false;
-		w._onChange("/tmp/a", 1, "/tmp/a", "change");
+		w._onChange("/tmp/a", 1, "/tmp/a", "change", "change");
 		w._onRemove("/tmp/b", "/tmp/b", "change");
 		expect(w.aggregateTimer).toBeDefined();
 		const { changes, removals } = w.getAggregated();
@@ -163,7 +163,7 @@ describe("Watchpack unit", () => {
 		w.on("change", () => {
 			emitted = true;
 		});
-		w._onChange("/tmp/file", 1, "/tmp/file", "change");
+		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
 		expect(emitted).toBe(false);
 		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
 		w.close();
@@ -187,7 +187,7 @@ describe("Watchpack unit", () => {
 		w.paused = true;
 		w._onRemove("/tmp/file", "/tmp/file", "change");
 		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(true);
-		w._onChange("/tmp/file", 1, "/tmp/file", "change");
+		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
 		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(false);
 		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
 		w.close();
@@ -196,7 +196,7 @@ describe("Watchpack unit", () => {
 	it("_onRemove cancels a pending change for the same item", () => {
 		const w = new Watchpack();
 		w.paused = true;
-		w._onChange("/tmp/file", 1, "/tmp/file", "change");
+		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
 		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
 		w._onRemove("/tmp/file", "/tmp/file", "change");
 		expect(w.aggregatedChanges.has("/tmp/file")).toBe(false);
@@ -215,6 +215,7 @@ describe("Watchpack unit", () => {
 			"/tmp/item",
 			1,
 			/** @type {string} */ (/** @type {unknown} */ (undefined)),
+			"change",
 			"change",
 		);
 	});
@@ -236,7 +237,7 @@ describe("Watchpack unit", () => {
 	it("_onTimeout emits aggregated and clears state", (done) => {
 		const w = new Watchpack({ aggregateTimeout: 10000 });
 		w.paused = true;
-		w._onChange("/tmp/change", 1, "/tmp/change", "change");
+		w._onChange("/tmp/change", 1, "/tmp/change", "change", "change");
 		w._onRemove("/tmp/remove", "/tmp/remove", "change");
 		w.on("aggregated", (changes, removals) => {
 			expect([...changes]).toEqual(["/tmp/change"]);
@@ -287,7 +288,7 @@ describe("Watchpack unit", () => {
 
 	it("close() clears a running aggregate timer", () => {
 		const w = new Watchpack({ aggregateTimeout: 100000 });
-		w._onChange("/tmp/a", 1, "/tmp/a", "change");
+		w._onChange("/tmp/a", 1, "/tmp/a", "change", "change");
 		expect(w.aggregateTimer).toBeDefined();
 		w.close();
 		// timer is cleared by close
