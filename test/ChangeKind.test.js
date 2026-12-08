@@ -64,13 +64,13 @@ describe("change kinds", () => {
 
 		testHelper.dir("dir");
 		await tick(500);
-		expect(kindsOf("dir")).toEqual(["addDir"]);
+		expect(kindsOf("dir")).toEqual(["add-dir"]);
 
 		testHelper.remove("a");
 		testHelper.remove("dir");
 		await tick(500);
 		expect(kindsOf("a")).toContain("unlink");
-		expect(kindsOf("dir")).toEqual(["addDir", "unlinkDir"]);
+		expect(kindsOf("dir")).toEqual(["add-dir", "unlink-dir"]);
 
 		watcher.close();
 	});

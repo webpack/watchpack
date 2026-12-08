@@ -65,6 +65,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_readyCallbacks: undefined | (() => void)[];
 	/** @type {undefined | Set<() => void>} */
 	_pendingReady: undefined | Set<() => void>;
+	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
 	/** @type {number | false} */
@@ -171,12 +172,30 @@ declare class DirectoryWatcher extends EventEmitter<{
 		realPath?: string | undefined,
 	): void;
 	/**
+	 * Reports what is known already in a directory that appeared, when its
+	 * nested watcher was reused: another watcher may have scanned it before,
+	 * so no scan reports its content again. Later scan results come as events.
+	 * @param {string} directoryPath directory path
+	 * @param {EventType} type event type
+	 */
+	reportKnownContent(directoryPath: string, type: EventType): void;
+	/**
+	 * What the scans found in this directory and in the nested ones: only
+	 * real names, not the paths that watchers subscribed to (on a
+	 * case-insensitive file system those can name a file in other casing)
+	 * @param {Map<string, Entry>} files files found
+	 * @param {string[]} directories directories found
+	 */
+	collectScanned(files: Map<string, Entry>, directories: string[]): void;
+	/**
 	 * @param {string} directoryPath directory path
 	 * @param {string=} realPath real path of a symlinked directory that is followed
+	 * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then
 	 */
 	createNestedWatcher(
 		directoryPath: string,
 		realPath?: string | undefined,
+		appeared?: boolean | undefined,
 	): void;
 	/**
 	 * @param {boolean} flag true when nested, otherwise false
@@ -299,11 +318,17 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
 	/**
-	 * Calls back once the initial scan of this directory, and of the nested
-	 * directories watched at that point, are done (or the watcher closed).
+	 * Calls back once the initial scan of this directory, the discovery of the
+	 * symlinks it follows, and the same for the nested directories watched at
+	 * that point, are done (or the watcher closed).
 	 * @param {() => void} callback callback
 	 */
 	whenReady(callback: () => void): void;
+	/**
+	 * @param {DirectoryWatcher[]} nested the nested watchers waited for
+	 * @returns {boolean} true when the wait for them may not be enough anymore: symlinks to resolve, or nested watchers not waited for
+	 */
+	nestedChanged(nested: DirectoryWatcher[]): boolean;
 	flushReadyCallbacks(): void;
 	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error
@@ -393,7 +418,7 @@ declare namespace DirectoryWatcher {
 }
 import { EventEmitter } from "events";
 /** @typedef {"add" | "change"} FileChangeKind */
-/** @typedef {"add" | "addDir" | "change" | "unlink" | "unlinkDir"} ChangeKind */
+/** @typedef {"add" | "add-dir" | "change" | "unlink" | "unlink-dir"} ChangeKind */
 /**
  * @typedef {object} FileWatcherEvents
  * @property {(type: EventType) => void} initial-missing initial missing event
@@ -468,7 +493,7 @@ type EventMap = import("./index").EventMap;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type EventSourceWatcher = import("./watchEventSource").Watcher;
 type FileChangeKind = "add" | "change";
-type ChangeKind = "add" | "addDir" | "change" | "unlink" | "unlinkDir";
+type ChangeKind = "add" | "add-dir" | "change" | "unlink" | "unlink-dir";
 type FileWatcherEvents = {
 	/**
 	 * initial missing event
