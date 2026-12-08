@@ -340,6 +340,59 @@ describe("Watchpack events", () => {
 		expect(readyCount).toBe(1);
 	});
 
+	it("waits for a nested directory that appears while another is scanned", async () => {
+		testHelper.dir("p");
+		testHelper.dir(path.join("p", "one"));
+		testHelper.file(path.join("p", "one", "a"));
+		await tick(200);
+		const dir = path.join(fixtures, "p");
+		const one = path.join(dir, "one");
+		const two = path.join(dir, "two");
+		const { readdir } = gracefulFs;
+		/** @type {Map<string, () => void>} */
+		const held = new Map();
+		const readdirSpy = jest.spyOn(gracefulFs, "readdir").mockImplementation(
+			/** @type {typeof gracefulFs.readdir} */ (
+				/** @type {unknown} */ (
+					/**
+					 * @param {string} item directory
+					 * @param {(err: NodeJS.ErrnoException | null, items: string[]) => void} callback callback
+					 */
+					(item, callback) => {
+						if ((item === one || item === two) && !held.has(item)) {
+							// the first scans of the nested directories wait for the test
+							held.set(item, () => readdir(item, callback));
+						} else {
+							readdir(item, callback);
+						}
+					}
+				)
+			),
+		);
+		try {
+			const wp = new Watchpack({});
+			let readyCount = 0;
+			wp.on("ready", () => readyCount++);
+			wp.watch({ directories: [dir] });
+			await waitFor(() => held.has(one));
+			await tick(100);
+			testHelper.dir(path.join("p", "two"));
+			testHelper.file(path.join("p", "two", "b"));
+			// the scan of the new directory is under way
+			await waitFor(() => held.has(two));
+			/** @type {() => void} */ (held.get(one))();
+			await tick(200);
+			expect(readyCount).toBe(0);
+			/** @type {() => void} */ (held.get(two))();
+			await waitFor(() => readyCount > 0);
+			expect(readyCount).toBe(1);
+			expect(wp.getTimeInfoEntries().get(path.join(two, "b"))).toBeTruthy();
+			wp.close();
+		} finally {
+			readdirSpy.mockRestore();
+		}
+	});
+
 	it("emits ready for missing paths", async () => {
 		const wp = new Watchpack({});
 		wp.watch({
