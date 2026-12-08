@@ -102,19 +102,20 @@ const wp = new Watchpack({ poll: 1000 });
 ### `followSymlinks`
 
 - `false` (default): watches exactly the paths given, whether they are real files or symlinks. Use this when symlinks are already resolved.
-- `true`: also follows symlinks and watches their targets, so a change to the target is reported for the link. This costs some performance.
+- `true`: also follows symlinks and watches their targets, so changes to the target are noticed. The `change` event reports the target's real path, and the `aggregated` event the path that was watched. This costs some performance.
 
 ```js
 // node_modules/my-lib is a symlink to ../packages/my-lib
 const wp = new Watchpack({ followSymlinks: true });
 wp.watch({ directories: ["/project/node_modules/my-lib"] });
-// a change in /project/packages/my-lib/index.js is reported as
-// /project/node_modules/my-lib/index.js
+// a change to /project/packages/my-lib/index.js emits
+// "change" with /project/packages/my-lib/index.js and
+// "aggregated" with /project/node_modules/my-lib
 ```
 
 ### `ignored`
 
-Paths that are not watched. Everything inside an ignored directory is ignored too.
+Paths that are not watched. A glob also matches everything inside a matching directory: `**/cache` ignores `/project/cache/file` too. A regular expression or function is tested against each path on its own, so it has to match the paths inside the directory as well (`/\/cache(\/|$)/` instead of `/\/cache$/`). Otherwise a file inside the directory that is passed to `watch()` explicitly is still watched.
 
 - A string is a glob pattern (`**`, `*`, `?`, `{a,b}` and `[...]` are supported).
 - A `RegExp` is tested against the path.
@@ -254,7 +255,9 @@ Returns a `Map` from absolute path to time info for every known file and directo
 ```js
 const entries = wp.getTimeInfoEntries();
 const info = entries.get("/project/src/index.js");
-// { safeTime, timestamp, accuracy }, or null if the file does not exist
+// { safeTime, timestamp, accuracy } for an existing file,
+// null for a watched file that does not exist,
+// undefined for a path watchpack knows nothing about
 ```
 
 - `safeTime`: a point in time before which all changes to the file happened.
@@ -294,14 +297,14 @@ regexp.test("src/index.js"); // true
 
 ## Environment variables
 
-| Variable                              | Description                                                                                                                                                                                                                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WATCHPACK_POLLING`                   | Turns polling on, overriding the [`poll`](#poll) option: `true` polls with the default interval, a number sets the interval in ms. When it is unset or `false`, the `poll` option applies.                                                                  |
-| `WATCHPACK_RETRIES`                   | How many times `fs.lstat` is retried when it fails with `EBUSY` (default `3`). On Windows, antivirus scanners, indexers and editors briefly lock files; without retries watchpack would report a false `remove`. Set to `0` or `false` to turn retries off. |
-| `WATCHPACK_WATCHER_LIMIT`             | The number of OS watchers watchpack opens before it combines them into recursive watchers. Defaults to `20` on macOS and `10000` elsewhere. Recursive watchers are only used where Node.js supports them (macOS and Windows).                               |
-| `WATCHPACK_RECURSIVE_WATCHER_LOGGING` | When set, logs to stderr how recursive watchers dispatch events. For debugging.                                                                                                                                                                             |
-| `WATCHPACK_RESCAN_ON_RESTART`         | When set, directories are rescanned after the shared event stream restarts, so events lost during the restart are found. Always on for macOS.                                                                                                               |
-| `WATCHPACK_RESCAN_DELAY`              | Delay in ms before that rescan (default `200`).                                                                                                                                                                                                             |
+| Variable                              | Description                                                                                                                                                                                                                                                                                      |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WATCHPACK_POLLING`                   | Turns polling on, overriding the [`poll`](#poll) option: `true` polls with the default interval, a number sets the interval in ms. When it is unset or `false`, the `poll` option applies.                                                                                                       |
+| `WATCHPACK_RETRIES`                   | How many times `fs.lstat` is retried when it fails with `EBUSY` (default `3`). On Windows, antivirus scanners, indexers and editors briefly lock files; without retries watchpack would report a false `remove`. Set to `0` or `false` to turn retries off.                                      |
+| `WATCHPACK_WATCHER_LIMIT`             | macOS and Windows only: the number of OS watchers watchpack opens before it combines them into recursive watchers. Defaults to `20` on macOS and `10000` on Windows. Linux ignores it: there every watched directory has its own watcher, limited by the system (`fs.inotify.max_user_watches`). |
+| `WATCHPACK_RECURSIVE_WATCHER_LOGGING` | When set, logs to stderr how recursive watchers dispatch events. For debugging.                                                                                                                                                                                                                  |
+| `WATCHPACK_RESCAN_ON_RESTART`         | When set, directories are rescanned after the shared event stream restarts, so events lost during the restart are found. Always on for macOS.                                                                                                                                                    |
+| `WATCHPACK_RESCAN_DELAY`              | Delay in ms before that rescan (default `200`).                                                                                                                                                                                                                                                  |
 
 ```sh
 # poll every 500ms, e.g. inside a Docker container
