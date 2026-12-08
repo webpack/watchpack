@@ -1,6 +1,7 @@
 "use strict";
 
 const path = require("path");
+const { performance } = require("perf_hooks");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
@@ -543,9 +544,10 @@ describe("DirectoryWatcher", () => {
 				// directory scans too
 				if (String(target).startsWith(fixtures + path.sep)) {
 					syncCalls++;
-					// emulate a network mount
-					const until = Date.now() + 2;
-					while (Date.now() < until);
+					// emulate a network mount; `Date.now()` can be too coarse on
+					// Windows to wait out the slow-stat threshold
+					const until = performance.now() + 2;
+					while (performance.now() < until);
 				}
 				return originalLstatSync(target, ...args);
 			};
