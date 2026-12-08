@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
@@ -8,6 +9,16 @@ const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
+
+let symlinksSupported = false;
+try {
+	const probe = path.join(__dirname, "symlink-probe-events");
+	fs.symlinkSync(__dirname, probe, "dir");
+	fs.unlinkSync(probe);
+	symlinksSupported = true;
+} catch (_err) {
+	// no symlinks here
+}
 
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
@@ -177,4 +188,29 @@ describe("Watchpack events", () => {
 		expect(readyCount).toBe(0);
 		wp.close();
 	});
+
+	if (symlinksSupported) {
+		it("waits for the symlinks a reused directory watcher starts to follow", async () => {
+			testHelper.dir("p");
+			testHelper.dir("target");
+			testHelper.file(path.join("p", "a"));
+			testHelper.file(path.join("target", "deep"));
+			testHelper.symlinkDir(
+				path.join("p", "link"),
+				path.join(fixtures, "target"),
+			);
+			await tick(200);
+			const wp = new Watchpack({ followSymlinks: true });
+			// scans "p" without nested watching
+			wp.watch({ files: [path.join(fixtures, "p", "a")] });
+			await ready(wp);
+			// reuses the scanned watcher of "p", which follows "link" now
+			wp.watch({ directories: [path.join(fixtures, "p")] });
+			await ready(wp);
+			expect(
+				wp.getTimeInfoEntries().get(path.join(fixtures, "p", "link", "deep")),
+			).toBeTruthy();
+			wp.close();
+		});
+	}
 });

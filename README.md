@@ -207,13 +207,13 @@ Emitted for every change to a watched file, to anything inside a watched directo
 
 `kind` tells what happened to `filePath`:
 
-| `kind`      | Meaning                                                             |
-| ----------- | ------------------------------------------------------------------- |
-| `add`       | a file appeared: created, moved in, or a missing file that appeared |
-| `addDir`    | a directory appeared inside a watched directory                     |
-| `change`    | a file that already existed changed                                 |
-| `unlink`    | a file inside a watched directory was removed (`mtime` is `null`)   |
-| `unlinkDir` | a directory inside a watched directory was removed (`mtime` null)   |
+| `kind`      | Meaning                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `add`       | a watched file, or a path in `missing` (file or directory), appeared: created or moved in       |
+| `addDir`    | a directory appeared inside a watched directory, or a watched directory appeared again          |
+| `change`    | a file or directory that already existed changed, e.g. a watched directory changed before watch |
+| `unlink`    | a file inside a watched directory was removed (`mtime` is `null`)                               |
+| `unlinkDir` | a directory inside a watched directory was removed (`mtime` is `null`)                          |
 
 The removal of a watched path itself is the [`remove`](#remove) event, not a `change`. With a [`startTime`](#watching-watch) in the past, the initial scan reports files that changed after it as `add`: watchpack has no earlier state to tell a new file from a modified one.
 
@@ -252,7 +252,7 @@ wp.on("ready", () => {
 wp.watch({ directories: ["/project/src"] });
 ```
 
-Emitted once the initial scans of a `watch()` call are done, including the subdirectories of watched directories. Changes found by those scans are emitted before it. It fires after every `watch()` call, but only for the latest one: a call made before the previous one was ready replaces it. It is always emitted asynchronously, so a listener added right after `watch()` still receives it. It is not emitted while paused or after `close()`.
+Emitted once the initial scans of a `watch()` call are done, including the subdirectories of watched directories and, with [`followSymlinks`](#options), the directories their symlinks point to. Changes found by those scans are emitted before it. It fires after every `watch()` call, but only for the latest one: a call made before the previous one was ready replaces it. It is always emitted asynchronously, so a listener added right after `watch()` still receives it. It is not emitted while paused or after `close()`.
 
 ## Methods
 

@@ -65,6 +65,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_readyCallbacks: undefined | (() => void)[];
 	/** @type {undefined | Set<() => void>} */
 	_pendingReady: undefined | Set<() => void>;
+	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
 	/** @type {number | false} */
@@ -299,8 +300,9 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
 	/**
-	 * Calls back once the initial scan of this directory, and of the nested
-	 * directories watched at that point, are done (or the watcher closed).
+	 * Calls back once the initial scan of this directory, the discovery of the
+	 * symlinks it follows, and the same for the nested directories watched at
+	 * that point, are done (or the watcher closed).
 	 * @param {() => void} callback callback
 	 */
 	whenReady(callback: () => void): void;
