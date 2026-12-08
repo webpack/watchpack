@@ -324,6 +324,11 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {() => void} callback callback
 	 */
 	whenReady(callback: () => void): void;
+	/**
+	 * @param {DirectoryWatcher[]} nested the nested watchers waited for
+	 * @returns {boolean} true when the wait for them may not be enough anymore: symlinks to resolve, or nested watchers not waited for
+	 */
+	nestedChanged(nested: DirectoryWatcher[]): boolean;
 	flushReadyCallbacks(): void;
 	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error

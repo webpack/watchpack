@@ -199,6 +199,32 @@ describe("Watchpack events", () => {
 		expect(events).toEqual(expect.arrayContaining(expected));
 	});
 
+	it("replays no nested directory that is gone but not yet rescanned", async () => {
+		testHelper.dir("d");
+		testHelper.file(path.join("d", "old"));
+		testHelper.dir(path.join("d", "sub"));
+		await tick(1000);
+		const options = { poll: 1000, aggregateTimeout: 50 };
+		const wp = new Watchpack(options);
+		wp.watch({ directories: [path.join(fixtures, "d")] });
+		await ready(wp);
+		const { directoryWatchers } = wp.watcherManager;
+		const dir = directoryWatchers.get(path.join(fixtures, "d"));
+		const sub = directoryWatchers.get(path.join(fixtures, "d", "sub"));
+		if (!dir || !sub) throw new Error("watchers not found");
+		// the watcher of sub sees its removal before the next scan of d
+		fs.rmdirSync(path.join(fixtures, "d", "sub"));
+		sub.onDirectoryRemoved("test");
+		/** @type {Map<string, import("../lib/DirectoryWatcher").Entry>} */
+		const files = new Map();
+		/** @type {string[]} */
+		const directories = [];
+		dir.collectScanned(files, directories);
+		wp.close();
+		expect([...files.keys()]).toEqual([path.join(fixtures, "d", "old")]);
+		expect(directories).toEqual([]);
+	});
+
 	it("passes the change kind for a watched file", async () => {
 		const wp = new Watchpack({ aggregateTimeout: 100 });
 		/** @type {ChangeKind[]} */
@@ -451,6 +477,73 @@ describe("Watchpack events", () => {
 			} finally {
 				resolveSpy.mockRestore();
 				statSpy.mockRestore();
+			}
+		});
+
+		it("waits for the scan of a symlink retargeted during the scan of its old target", async () => {
+			testHelper.dir("p");
+			testHelper.dir("t1");
+			testHelper.dir("t2");
+			testHelper.file(path.join("t1", "one"));
+			testHelper.file(path.join("t2", "two"));
+			testHelper.symlinkDir(path.join("p", "link"), path.join(fixtures, "t1"));
+			await tick(200);
+			const dir = path.join(fixtures, "p");
+			const link = path.join(dir, "link");
+			const { readdir } = gracefulFs;
+			/** @type {(() => void)[]} */
+			const held = [];
+			const readdirSpy = jest.spyOn(gracefulFs, "readdir").mockImplementation(
+				/** @type {typeof gracefulFs.readdir} */ (
+					/** @type {unknown} */ (
+						/**
+						 * @param {string} item directory
+						 * @param {(err: NodeJS.ErrnoException | null, items: string[]) => void} callback callback
+						 */
+						(item, callback) => {
+							if (item === link) {
+								// the scans of the link's targets wait for the test
+								held.push(() => readdir(item, callback));
+							} else {
+								readdir(item, callback);
+							}
+						}
+					)
+				),
+			);
+			try {
+				const wp = new Watchpack({ followSymlinks: true });
+				let readyCount = 0;
+				wp.on("ready", () => readyCount++);
+				wp.watch({ directories: [dir] });
+				// the scan of the old target is under way
+				await waitFor(() => held.length === 1);
+				await tick(100);
+				const owner = wp.watcherManager.directoryWatchers.get(dir);
+				if (!owner) throw new Error("watcher not found");
+				fs.unlinkSync(link);
+				fs.symlinkSync(path.join(fixtures, "t2"), link, "dir");
+				owner.applyStats(
+					link,
+					fs.lstatSync(link),
+					false,
+					false,
+					"change",
+					() => {},
+				);
+				// the scan of the new target is under way
+				await waitFor(() => held.length === 2);
+				await tick(100);
+				expect(readyCount).toBe(0);
+				for (const release of held) release();
+				await waitFor(() => readyCount > 0);
+				expect(readyCount).toBe(1);
+				expect(
+					wp.getTimeInfoEntries().get(path.join(link, "two")),
+				).toBeTruthy();
+				wp.close();
+			} finally {
+				readdirSpy.mockRestore();
 			}
 		});
 	}
