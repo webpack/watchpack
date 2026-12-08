@@ -298,30 +298,32 @@ const entries = wp.getTimeInfoEntries();
 
 ### Reading events with `for await`
 
-`Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) (Node.js 12.16+) turns any event into an async iterator. Each iteration yields the event's arguments as an array:
+`Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) turns any event into an async iterator. Each iteration yields the event's arguments as an array. `events.on()` needs Node.js 12.16+; the `signal` option and the global `AbortController` used below need Node.js 15.4+.
 
 ```js
 const { on } = require("events");
 
-const ac = new AbortController();
+async function watchChanges(wp) {
+	const ac = new AbortController();
 
-wp.watch({ files, directories, missing, startTime: Date.now() });
+	wp.watch({ files, directories, missing, startTime: Date.now() });
 
-try {
-	for await (const [changes, removals] of on(wp, "aggregated", {
-		signal: ac.signal,
-	})) {
-		console.log("changed:", [...changes], "removed:", [...removals]);
-		if (shouldStop) break;
+	try {
+		for await (const [changes, removals] of on(wp, "aggregated", {
+			signal: ac.signal,
+		})) {
+			console.log("changed:", [...changes], "removed:", [...removals]);
+			if (shouldStop) break;
+		}
+	} catch (err) {
+		if (err.name !== "AbortError") throw err;
+	} finally {
+		wp.close();
 	}
-} catch (err) {
-	if (err.name !== "AbortError") throw err;
-} finally {
-	wp.close();
 }
 ```
 
-Leaving the loop with `break` or `ac.abort()` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued, not lost.
+Leaving the loop with `break` or `ac.abort()` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued and delivered on the next iterations; events still queued when the loop ends are dropped.
 
 ### Examples
 
