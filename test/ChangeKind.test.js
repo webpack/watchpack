@@ -188,6 +188,27 @@ describe("whenReady", () => {
 		other.close();
 	});
 
+	it("lets a callback run on close watch the directory again", () => {
+		const watcherManager = getWatcherManager({});
+		const watcher = watcherManager.watchDirectory(fixtures);
+		const closing = watcher.directoryWatcher;
+		/** @type {import("../lib/DirectoryWatcher") | undefined} */
+		let replacement;
+		/** @type {ReturnType<typeof watcherManager.watchDirectory> | undefined} */
+		let again;
+		closing.whenReady(() => {
+			again = watcherManager.watchDirectory(fixtures);
+			replacement = again.directoryWatcher;
+		});
+		watcher.close();
+		expect(replacement).toBeDefined();
+		expect(replacement).not.toBe(closing);
+		expect(
+			/** @type {import("../lib/DirectoryWatcher")} */ (replacement).closed,
+		).toBe(false);
+		/** @type {NonNullable<typeof again>} */ (again).close();
+	});
+
 	it("calls back when the watcher is closed during the scan", () => {
 		const watcher = getWatcherManager({}).watchDirectory(fixtures);
 		let called = false;
