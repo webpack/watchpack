@@ -61,6 +61,10 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
 	lastWatchEvent: number;
 	initialScan: boolean;
+	/** @type {undefined | (() => void)[]} */
+	_readyCallbacks: undefined | (() => void)[];
+	/** @type {undefined | Set<() => void>} */
+	_pendingReady: undefined | Set<() => void>;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
 	/** @type {number | false} */
@@ -295,6 +299,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
 	/**
+	 * Calls back once the initial scan of this directory, and of the nested
+	 * directories watched at that point, are done (or the watcher closed).
+	 * @param {() => void} callback callback
+	 */
+	whenReady(callback: () => void): void;
+	flushReadyCallbacks(): void;
+	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error
 	 */
 	onScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
@@ -370,6 +381,8 @@ declare namespace DirectoryWatcher {
 		EventMap,
 		WatcherManager,
 		EventSourceWatcher,
+		FileChangeKind,
+		ChangeKind,
 		FileWatcherEvents,
 		DirectoryWatcherEvents,
 		InitialScanRemoved,
@@ -379,17 +392,19 @@ declare namespace DirectoryWatcher {
 	};
 }
 import { EventEmitter } from "events";
+/** @typedef {"add" | "change"} FileChangeKind */
+/** @typedef {"add" | "addDir" | "change" | "unlink" | "unlinkDir"} ChangeKind */
 /**
  * @typedef {object} FileWatcherEvents
  * @property {(type: EventType) => void} initial-missing initial missing event
- * @property {(mtime: number, type: EventType, initial: boolean) => void} change change event
+ * @property {(mtime: number, type: EventType, initial: boolean, kind: FileChangeKind) => void} change change event, `kind` is "add" when the file appeared
  * @property {(type: EventType) => void} remove remove event
  * @property {() => void} closed closed event
  */
 /**
  * @typedef {object} DirectoryWatcherEvents
  * @property {(type: EventType) => void} initial-missing initial missing event
- * @property {((file: string, mtime: number, type: EventType, initial: boolean) => void)} change change event
+ * @property {((file: string, mtime: number | null, type: EventType, initial: boolean, kind: ChangeKind) => void)} change change event, `kind` tells an added, changed or removed file or directory
  * @property {(type: EventType) => void} remove remove event
  * @property {() => void} closed closed event
  */
@@ -452,15 +467,22 @@ type OnlySafeTimeEntry = import("./index").OnlySafeTimeEntry;
 type EventMap = import("./index").EventMap;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type EventSourceWatcher = import("./watchEventSource").Watcher;
+type FileChangeKind = "add" | "change";
+type ChangeKind = "add" | "addDir" | "change" | "unlink" | "unlinkDir";
 type FileWatcherEvents = {
 	/**
 	 * initial missing event
 	 */
 	"initial-missing": (type: EventType) => void;
 	/**
-	 * change event
+	 * change event, `kind` is "add" when the file appeared
 	 */
-	change: (mtime: number, type: EventType, initial: boolean) => void;
+	change: (
+		mtime: number,
+		type: EventType,
+		initial: boolean,
+		kind: FileChangeKind,
+	) => void;
 	/**
 	 * remove event
 	 */
@@ -476,13 +498,14 @@ type DirectoryWatcherEvents = {
 	 */
 	"initial-missing": (type: EventType) => void;
 	/**
-	 * change event
+	 * change event, `kind` tells an added, changed or removed file or directory
 	 */
 	change: (
 		file: string,
-		mtime: number,
+		mtime: number | null,
 		type: EventType,
 		initial: boolean,
+		kind: ChangeKind,
 	) => void;
 	/**
 	 * remove event
