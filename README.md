@@ -296,6 +296,33 @@ await ready;
 const entries = wp.getTimeInfoEntries();
 ```
 
+### Reading events with `for await`
+
+`Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) (Node.js 12.16+) turns any event into an async iterator. Each iteration yields the event's arguments as an array:
+
+```js
+const { on } = require("events");
+
+const ac = new AbortController();
+
+wp.watch({ files, directories, missing, startTime: Date.now() });
+
+try {
+	for await (const [changes, removals] of on(wp, "aggregated", {
+		signal: ac.signal,
+	})) {
+		console.log("changed:", [...changes], "removed:", [...removals]);
+		if (shouldStop) break;
+	}
+} catch (err) {
+	if (err.name !== "AbortError") throw err;
+} finally {
+	wp.close();
+}
+```
+
+Leaving the loop with `break` or `ac.abort()` stops listening, but the watchers keep running until `wp.close()`. Events that fire while the loop body runs are queued, not lost.
+
 ### Examples
 
 #### Keep a list of files up to date
