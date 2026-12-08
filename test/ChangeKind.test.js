@@ -188,6 +188,39 @@ describe("whenReady", () => {
 		other.close();
 	});
 
+	it("lets a callback watch the directory again when closing ends a nested scan", async () => {
+		testHelper.dir("x");
+		await tick(200);
+		const watcherManager = getWatcherManager({});
+		const watcher = watcherManager.watchDirectory(fixtures);
+		const closing = watcher.directoryWatcher;
+		await new Promise((resolve) => {
+			closing.whenReady(() => resolve(undefined));
+		});
+		const entry = closing.directories.get(path.join(fixtures, "x"));
+		expect(typeof entry).toBe("object");
+		// as if the only nested directory were still in its initial scan
+		/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
+			entry
+		).directoryWatcher.initialScan = true;
+		/** @type {import("../lib/DirectoryWatcher") | undefined} */
+		let replacement;
+		/** @type {ReturnType<typeof watcherManager.watchDirectory> | undefined} */
+		let again;
+		closing.whenReady(() => {
+			again = watcherManager.watchDirectory(fixtures);
+			replacement = again.directoryWatcher;
+		});
+		expect(replacement).toBeUndefined();
+		watcher.close();
+		expect(replacement).toBeDefined();
+		expect(replacement).not.toBe(closing);
+		expect(
+			/** @type {import("../lib/DirectoryWatcher")} */ (replacement).closed,
+		).toBe(false);
+		/** @type {NonNullable<typeof again>} */ (again).close();
+	});
+
 	it("lets a callback run on close watch the directory again", () => {
 		const watcherManager = getWatcherManager({});
 		const watcher = watcherManager.watchDirectory(fixtures);
