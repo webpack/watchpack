@@ -191,6 +191,8 @@ declare class Watchpack extends EventEmitter<{
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
 	_watchId: number;
+	_readyScheduled: boolean;
+	_readyWaiting: boolean;
 	/**
 	 * @overload
 	 * @param {Iterable<string>} arg1 files
@@ -214,6 +216,7 @@ declare class Watchpack extends EventEmitter<{
 	 * have done their initial scans, including the nested directories.
 	 */
 	_waitForReady(): void;
+	_checkReady(): void;
 	close(): void;
 	pause(): void;
 	/**

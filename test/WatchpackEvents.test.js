@@ -2,7 +2,9 @@
 
 const fs = require("fs");
 const path = require("path");
+const gracefulFs = require("graceful-fs");
 const Watchpack = require("../lib");
+const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const TestHelper = require("./helpers/TestHelper");
 
 /** @typedef {import("../lib/DirectoryWatcher").ChangeKind} ChangeKind */
@@ -266,6 +268,89 @@ describe("Watchpack events", () => {
 				wp.getTimeInfoEntries().get(path.join(fixtures, "p", "link", "deep")),
 			).toBeTruthy();
 			wp.close();
+		});
+
+		it("waits for a symlink resolution that supersedes one of the discovery", async () => {
+			testHelper.dir("p");
+			testHelper.dir("target");
+			testHelper.file(path.join("p", "a"));
+			testHelper.file(path.join("target", "deep"));
+			testHelper.symlinkDir(
+				path.join("p", "link"),
+				path.join(fixtures, "target"),
+			);
+			await tick(200);
+			const link = path.join(fixtures, "p", "link");
+			const target = path.join(fixtures, "target");
+			/** @type {DirectoryWatcher | undefined} */
+			let owner;
+			const { resolveSymlink } = DirectoryWatcher.prototype;
+			const { stat } = gracefulFs;
+			let armed = false;
+			let slow = false;
+			const resolveSpy = jest
+				.spyOn(DirectoryWatcher.prototype, "resolveSymlink")
+				.mockImplementation(
+					/**
+					 * @this {DirectoryWatcher}
+					 * @param {string} itemPath symlink
+					 * @param {Parameters<DirectoryWatcher["resolveSymlink"]>[1]} callback callback
+					 */
+					function resolveSymlinkSpy(itemPath, callback) {
+						if (itemPath === link) owner = this;
+						resolveSymlink.call(this, itemPath, callback);
+					},
+				);
+			/**
+			 * @param {string} file file
+			 * @param {(err: NodeJS.ErrnoException | null, stats: import("fs").Stats) => void} callback callback
+			 */
+			const slowStat = (file, callback) => {
+				if (file === target && slow) {
+					// the superseding resolution finishes last
+					slow = false;
+					setTimeout(() => stat(file, callback), 150);
+				} else if (file === target && armed) {
+					// while the discovery waits here, an event resolves the link anew
+					armed = false;
+					slow = true;
+					/** @type {DirectoryWatcher} */
+					(owner).applyStats(
+						link,
+						gracefulFs.lstatSync(link),
+						false,
+						false,
+						"change",
+						() => {},
+					);
+					setTimeout(() => stat(file, callback), 50);
+				} else {
+					stat(file, callback);
+				}
+			};
+			const statSpy = jest
+				.spyOn(gracefulFs, "stat")
+				.mockImplementation(
+					/** @type {typeof gracefulFs.stat} */ (
+						/** @type {unknown} */ (slowStat)
+					),
+				);
+			try {
+				const wp = new Watchpack({ followSymlinks: true });
+				wp.watch({ files: [path.join(fixtures, "p", "a")] });
+				await ready(wp);
+				armed = true;
+				wp.watch({ directories: [path.join(fixtures, "p")] });
+				await ready(wp);
+				expect(armed).toBe(false);
+				expect(
+					wp.getTimeInfoEntries().get(path.join(link, "deep")),
+				).toBeTruthy();
+				wp.close();
+			} finally {
+				resolveSpy.mockRestore();
+				statSpy.mockRestore();
+			}
 		});
 	}
 });
