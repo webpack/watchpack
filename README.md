@@ -102,7 +102,9 @@ const wp = new Watchpack({ poll: 1000 });
 ### `followSymlinks`
 
 - `false` (default): watches exactly the paths given, whether they are real files or symlinks. Use this when symlinks are already resolved.
-- `true`: also follows symlinks and watches their targets, so changes to the target are noticed. The `change` event reports the target's real path, and the `aggregated` event the path that was watched. This costs some performance.
+- `true`: also follows symlinks and watches their targets, so changes to the target are noticed. This costs some performance. Which path the events report depends on what was watched:
+  - a directory reached through a symlink: `change` reports the target's real path, `aggregated` the watched directory;
+  - a file passed in `files` through a symlink: both report the path you passed.
 
 ```js
 // node_modules/my-lib is a symlink to ../packages/my-lib
@@ -111,6 +113,10 @@ wp.watch({ directories: ["/project/node_modules/my-lib"] });
 // a change to /project/packages/my-lib/index.js emits
 // "change" with /project/packages/my-lib/index.js and
 // "aggregated" with /project/node_modules/my-lib
+
+wp.watch({ files: ["/project/node_modules/my-lib/index.js"] });
+// the same change emits "change" and "aggregated" with
+// /project/node_modules/my-lib/index.js
 ```
 
 ### `ignored`
@@ -259,6 +265,8 @@ const info = entries.get("/project/src/index.js");
 // null for a watched file that does not exist,
 // undefined for a path watchpack knows nothing about
 ```
+
+Entries appear once the initial scan of the containing directory is done. Right after `watch()`, a watched file can still be `undefined`, even if it exists, and a missing one turns `null` only after the scan. Read the entries after the first event, or after a short wait, rather than treating `undefined` as "unknown".
 
 - `safeTime`: a point in time before which all changes to the file happened.
 - `timestamp`: the file's `mtime`. Present for files only.
