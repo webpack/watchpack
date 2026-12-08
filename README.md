@@ -380,13 +380,16 @@ With a `startTime`, the initial scan reports what changed since then, before `re
 ```js
 const lastRun = Number(fs.readFileSync(".last-run", "utf8"));
 const changedSinceLastRun = [];
+// before the scans: a change during them is reported again next time,
+// rather than lost
+const thisRun = Date.now();
 
 wp.on("change", (filePath) => {
 	changedSinceLastRun.push(filePath);
 });
 wp.once("ready", () => {
 	console.log("changed while stopped:", changedSinceLastRun);
-	fs.writeFileSync(".last-run", String(Date.now()));
+	fs.writeFileSync(".last-run", String(thisRun));
 });
 wp.watch({ directories: ["/project/src"], startTime: lastRun });
 ```

@@ -172,6 +172,14 @@ declare class DirectoryWatcher extends EventEmitter<{
 		realPath?: string | undefined,
 	): void;
 	/**
+	 * Reports what is known already in a directory that appeared, when its
+	 * nested watcher was reused: another watcher may have scanned it before,
+	 * so no scan reports its content again. Later scan results come as events.
+	 * @param {string} directoryPath directory path
+	 * @param {EventType} type event type
+	 */
+	reportKnownContent(directoryPath: string, type: EventType): void;
+	/**
 	 * @param {string} directoryPath directory path
 	 * @param {string=} realPath real path of a symlinked directory that is followed
 	 * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then

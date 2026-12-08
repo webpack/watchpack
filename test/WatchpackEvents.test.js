@@ -43,6 +43,18 @@ const tick = (ms) =>
 		testHelper.tick(ms, resolve);
 	});
 
+/**
+ * Waits until the check passes, at most for the timeout: an observed event,
+ * not a guessed delay, ends the wait
+ * @param {() => boolean} check check
+ * @param {number=} timeout timeout in ms
+ * @returns {Promise<void>} resolves once the check passes or the time is up
+ */
+const waitFor = async (check, timeout = 10000) => {
+	const end = Date.now() + timeout;
+	while (!check() && Date.now() < end) await tick(20);
+};
+
 describe("Watchpack events", () => {
 	beforeEach((done) => {
 		testHelper.before(done);
@@ -63,18 +75,6 @@ describe("Watchpack events", () => {
 		});
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		await ready(wp);
-		const steps = [
-			() => testHelper.file(path.join("dir", "a")),
-			() => testHelper.file(path.join("dir", "a")),
-			() => testHelper.dir(path.join("dir", "sub")),
-			() => testHelper.remove(path.join("dir", "a")),
-			() => testHelper.remove(path.join("dir", "sub")),
-		];
-		for (const step of steps) {
-			step();
-			await tick(300);
-		}
-		wp.close();
 		/**
 		 * @param {ChangeKind} kind kind
 		 * @param {string} file file
@@ -82,6 +82,21 @@ describe("Watchpack events", () => {
 		 */
 		const find = (kind, file) =>
 			events.find((event) => event[0] === kind && event[1] === file);
+		/** @type {[() => void, ChangeKind, string][]} */
+		const steps = [
+			[() => testHelper.file(path.join("dir", "a")), "add", "a"],
+			[() => testHelper.file(path.join("dir", "a")), "change", "a"],
+			[() => testHelper.dir(path.join("dir", "sub")), "add-dir", "sub"],
+			[() => testHelper.remove(path.join("dir", "a")), "unlink", "a"],
+			[() => testHelper.remove(path.join("dir", "sub")), "unlink-dir", "sub"],
+		];
+		for (const [step, kind, name] of steps) {
+			// a change in the same tick as the add could be reported as one
+			await tick(100);
+			step();
+			await waitFor(() => find(kind, path.join("dir", name)) !== undefined);
+		}
+		wp.close();
 		expect(find("add", path.join("dir", "a"))).toBeDefined();
 		expect(find("change", path.join("dir", "a"))).toBeDefined();
 		expect(find("add-dir", path.join("dir", "sub"))).toBeDefined();
@@ -113,16 +128,15 @@ describe("Watchpack events", () => {
 		testHelper.file(path.join("dir", "a", "file"));
 		testHelper.dir(path.join("dir", "a", "b"));
 		testHelper.file(path.join("dir", "a", "b", "deep"));
-		await tick(1000);
+		const expected = [
+			`add-dir ${path.join("dir", "a")}`,
+			`add ${path.join("dir", "a", "file")}`,
+			`add-dir ${path.join("dir", "a", "b")}`,
+			`add ${path.join("dir", "a", "b", "deep")}`,
+		];
+		await waitFor(() => expected.every((event) => events.includes(event)));
 		wp.close();
-		expect(events).toEqual(
-			expect.arrayContaining([
-				`add-dir ${path.join("dir", "a")}`,
-				`add ${path.join("dir", "a", "file")}`,
-				`add-dir ${path.join("dir", "a", "b")}`,
-				`add ${path.join("dir", "a", "b", "deep")}`,
-			]),
-		);
+		expect(events).toEqual(expect.arrayContaining(expected));
 	});
 
 	it("reports the old files of a directory moved in, despite startTime", async () => {
@@ -142,14 +156,43 @@ describe("Watchpack events", () => {
 		});
 		await ready(wp);
 		testHelper.rename("outside", path.join("dir", "moved"));
-		await tick(1000);
+		const expected = [
+			`add-dir ${path.join("dir", "moved")}`,
+			`add ${path.join("dir", "moved", "old")}`,
+		];
+		await waitFor(() => expected.every((event) => events.includes(event)));
 		wp.close();
-		expect(events).toEqual(
-			expect.arrayContaining([
-				`add-dir ${path.join("dir", "moved")}`,
-				`add ${path.join("dir", "moved", "old")}`,
-			]),
-		);
+		expect(events).toEqual(expect.arrayContaining(expected));
+	});
+
+	it("reports the content of a new directory that another watcher scanned first", async () => {
+		testHelper.dir("p");
+		testHelper.dir("outside");
+		testHelper.file(path.join("outside", "old"));
+		await tick(1000);
+		// the same options: both share one watcher per directory
+		const options = { poll: 1000, aggregateTimeout: 50 };
+		const parent = new Watchpack(options);
+		/** @type {string[]} */
+		const events = [];
+		parent.on("change", (file, _mtime, _explanation, kind) => {
+			events.push(`${kind} ${path.relative(fixtures, file)}`);
+		});
+		parent.watch({ directories: [path.join(fixtures, "p")] });
+		await ready(parent);
+		testHelper.rename("outside", path.join("p", "new"));
+		// scans p/new before the next poll of p finds it
+		const other = new Watchpack(options);
+		other.watch({ directories: [path.join(fixtures, "p", "new")] });
+		await ready(other);
+		const expected = [
+			`add-dir ${path.join("p", "new")}`,
+			`add ${path.join("p", "new", "old")}`,
+		];
+		await waitFor(() => expected.every((event) => events.includes(event)));
+		parent.close();
+		other.close();
+		expect(events).toEqual(expect.arrayContaining(expected));
 	});
 
 	it("passes the change kind for a watched file", async () => {
@@ -162,9 +205,10 @@ describe("Watchpack events", () => {
 		wp.watch({ missing: [path.join(fixtures, "a")] });
 		await ready(wp);
 		testHelper.file("a");
-		await tick(300);
+		await waitFor(() => kinds.includes("add"));
+		await tick(100);
 		testHelper.file("a");
-		await tick(300);
+		await waitFor(() => kinds.includes("change"));
 		wp.close();
 		expect(kinds[0]).toBe("add");
 		expect(kinds).toContain("change");
