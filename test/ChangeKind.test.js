@@ -157,6 +157,37 @@ describe("whenReady", () => {
 		watcher.close();
 	});
 
+	it("calls back once when closed while a shared nested watcher still scans", async () => {
+		testHelper.dir("x");
+		await tick(200);
+		const watcherManager = getWatcherManager({});
+		const watcher = watcherManager.watchDirectory(fixtures);
+		// keeps the nested directory watcher open after the parent closes
+		const other = watcherManager.watchDirectory(path.join(fixtures, "x"));
+		const { directoryWatcher } = watcher;
+		await new Promise((resolve) => {
+			directoryWatcher.whenReady(() => resolve(undefined));
+		});
+		const nested = other.directoryWatcher;
+		expect(directoryWatcher.directories.get(path.join(fixtures, "x"))).not.toBe(
+			true,
+		);
+		// as if the nested directory were still in its initial scan
+		nested.initialScan = true;
+		let calls = 0;
+		directoryWatcher.whenReady(() => {
+			calls++;
+		});
+		expect(calls).toBe(0);
+		watcher.close();
+		expect(calls).toBe(1);
+		expect(nested.closed).toBe(false);
+		nested.initialScan = false;
+		nested.flushReadyCallbacks();
+		expect(calls).toBe(1);
+		other.close();
+	});
+
 	it("calls back when the watcher is closed during the scan", () => {
 		const watcher = getWatcherManager({}).watchDirectory(fixtures);
 		let called = false;
@@ -165,5 +196,62 @@ describe("whenReady", () => {
 		});
 		watcher.close();
 		expect(called).toBe(true);
+	});
+});
+
+describe("symlink targets", () => {
+	beforeEach((done) => {
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		testHelper.after(done);
+	});
+
+	it("ignores the catch-up a target watcher sends on attach", async () => {
+		testHelper.dir("in");
+		testHelper.dir("out");
+		testHelper.file(path.join("out", "target"));
+		try {
+			testHelper.symlinkFile(
+				path.join("in", "link"),
+				path.join(fixtures, "out", "target"),
+			);
+		} catch (_err) {
+			// no symlinks here (Windows without the privilege)
+			return;
+		}
+		await tick(200);
+		const watcher = getWatcherManager({ followSymlinks: true }).watchDirectory(
+			path.join(fixtures, "in"),
+		);
+		const { directoryWatcher } = watcher;
+		await new Promise((resolve) => {
+			directoryWatcher.whenReady(() => resolve(undefined));
+		});
+		await tick(300);
+		const link = path.join(fixtures, "in", "link");
+		const targetWatcher = directoryWatcher._symlinkTargetWatchers.get(link);
+		expect(targetWatcher).toBeDefined();
+		/** @type {string[]} */
+		const changed = [];
+		watcher.on("change", (file) => {
+			changed.push(file);
+		});
+		const target =
+			/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents>} */ (
+				targetWatcher
+			);
+		target.emit(
+			"change",
+			Date.now() + 10000,
+			"watch (outdated on attach)",
+			true,
+			"change",
+		);
+		expect(changed).toEqual([]);
+		target.emit("change", Date.now() + 20000, "change", false, "change");
+		expect(changed).toEqual([link]);
+		watcher.close();
 	});
 });

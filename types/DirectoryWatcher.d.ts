@@ -63,6 +63,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	initialScan: boolean;
 	/** @type {undefined | (() => void)[]} */
 	_readyCallbacks: undefined | (() => void)[];
+	/** @type {undefined | Set<() => void>} */
+	_pendingReady: undefined | Set<() => void>;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
 	/** @type {number | false} */
