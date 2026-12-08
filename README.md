@@ -215,6 +215,25 @@ Emitted for every change to a watched file, to anything inside a watched directo
 | `unlink`     | a file inside a watched directory was removed (`mtime` is `null`)                               |
 | `unlink-dir` | a directory inside a watched directory was removed (`mtime` is `null`)                          |
 
+What a few everyday operations produce, watching the directory `src` and the file `config.json` (from a real run on Linux):
+
+```text
+operation                          event       filePath                   kind
+---------------------------------  ----------  -------------------------  ----------
+touch src/app.js                   change      src/app.js                 add
+echo 1 > src/app.js                change      src/app.js                 change
+mkdir src/components               change      src/components             add-dir
+touch src/components/Button.js     change      src/components/Button.js   add
+mv src/app.js src/main.js          change      src/app.js                 unlink
+                                   change      src/main.js                add
+rm -r src/utils                    change      src/utils/math.js          unlink
+                                   change      src/utils                  unlink-dir
+touch config.json                  change      config.json                add
+rm config.json                     remove      config.json                -
+```
+
+A rename is a `unlink` of the old path and an `add` of the new one. A directory that appears brings its content with it: `mkdir -p src/a/b && touch src/a/b/c.js`, or moving a directory in, reports `add-dir` for each directory and `add` for each file inside, however old they are. Each step above is also followed by one `aggregated` event with `src` or `config.json` in it.
+
 The removal of a watched path itself is the [`remove`](#remove) event, not a `change`. With a [`startTime`](#watching-watch) in the past, the initial scan reports files that changed after it as `add`: watchpack has no earlier state to tell a new file from a modified one.
 
 ### `remove`
@@ -226,7 +245,19 @@ wp.on("remove", (filePath, explanation) => {
 });
 ```
 
-Emitted when a watched file or directory is removed.
+Emitted when a watched file or directory is removed. A watched path that does not exist when watching starts is reported once with `remove` too, before [`ready`](#ready), unless `startTime` is later than the scan.
+
+```js
+const configPath = "/project/webpack.config.js";
+
+wp.on("remove", (filePath) => {
+	if (filePath === configPath) console.warn("config removed, using defaults");
+});
+wp.on("change", (filePath) => {
+	if (filePath === configPath) reloadConfig();
+});
+wp.watch({ files: [configPath] });
+```
 
 ### `aggregated`
 
@@ -253,6 +284,112 @@ wp.watch({ directories: ["/project/src"] });
 ```
 
 Emitted once the initial scans of a `watch()` call are done, including the subdirectories of watched directories and, with [`followSymlinks`](#options), the directories their symlinks point to. Changes found by those scans are emitted before it. It fires after every `watch()` call, but only for the latest one: a call made before the previous one was ready replaces it. It is always emitted asynchronously, so a listener added right after `watch()` still receives it. It is not emitted while paused or after `close()`.
+
+Wait for it before reading the time info:
+
+```js
+const ready = new Promise((resolve) => {
+	wp.once("ready", resolve);
+});
+wp.watch({ directories: ["/project/src"] });
+await ready;
+const entries = wp.getTimeInfoEntries();
+```
+
+### Examples
+
+#### Keep a list of files up to date
+
+`ready` gives the files that exist, `kind` tells how the list changes afterwards:
+
+```js
+const path = require("path");
+const Watchpack = require("watchpack");
+
+const files = new Set();
+const wp = new Watchpack({});
+
+wp.on("ready", () => {
+	// files have a timestamp, directories do not
+	for (const [filePath, entry] of wp.getTimeInfoEntries()) {
+		if (entry && entry.timestamp) files.add(filePath);
+	}
+	console.log(`${files.size} files`);
+});
+
+wp.on("change", (filePath, mtime, explanation, kind) => {
+	if (kind === "add") {
+		files.add(filePath);
+	} else if (kind === "unlink") {
+		files.delete(filePath);
+	} else if (kind === "unlink-dir") {
+		// whatever is left below the removed directory
+		for (const file of files) {
+			if (file.startsWith(filePath + path.sep)) files.delete(file);
+		}
+	}
+});
+
+wp.watch({ directories: ["/project/src"] });
+```
+
+#### A dev server: reload, rebuild routes, restart
+
+Edits only need a reload, but files that come and go change the routes, and a new config needs a restart:
+
+```js
+const wp = new Watchpack({ aggregateTimeout: 300 });
+const configPath = "/project/server.config.js";
+
+wp.on("change", (filePath, mtime, explanation, kind) => {
+	if (filePath === configPath) {
+		restartServer();
+	} else if (kind === "change") {
+		reloadBrowser(filePath);
+	} else {
+		// add, add-dir, unlink or unlink-dir
+		rebuildRoutes();
+	}
+});
+
+wp.once("ready", () => {
+	startServer();
+});
+
+wp.watch({ files: [configPath], directories: ["/project/pages"] });
+```
+
+#### Log everything, chokidar style
+
+```js
+wp.on("change", (filePath, mtime, explanation, kind) => {
+	console.log(`${kind} ${filePath}`); // e.g. "add-dir /project/src/components"
+});
+wp.on("remove", (filePath) => {
+	console.log(`remove ${filePath}`);
+});
+wp.on("ready", () => {
+	console.log("ready");
+});
+```
+
+#### Only what changed while the process was down
+
+With a `startTime`, the initial scan reports what changed since then, before `ready`:
+
+```js
+const lastRun = Number(fs.readFileSync(".last-run", "utf8"));
+const changedSinceLastRun = [];
+
+wp.on("change", (filePath) => {
+	changedSinceLastRun.push(filePath);
+});
+wp.once("ready", () => {
+	console.log("changed while stopped:", changedSinceLastRun);
+	fs.writeFileSync(".last-run", String(Date.now()));
+});
+wp.watch({ directories: ["/project/src"], startTime: lastRun });
+```
 
 ## Methods
 

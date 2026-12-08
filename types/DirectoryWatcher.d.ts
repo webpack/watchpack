@@ -174,10 +174,12 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/**
 	 * @param {string} directoryPath directory path
 	 * @param {string=} realPath real path of a symlinked directory that is followed
+	 * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then
 	 */
 	createNestedWatcher(
 		directoryPath: string,
 		realPath?: string | undefined,
+		appeared?: boolean | undefined,
 	): void;
 	/**
 	 * @param {boolean} flag true when nested, otherwise false

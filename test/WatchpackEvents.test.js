@@ -95,6 +95,61 @@ describe("Watchpack events", () => {
 		]);
 	});
 
+	it("reports the content of a directory that appears, at any depth", async () => {
+		testHelper.dir("dir");
+		await tick(200);
+		const wp = new Watchpack({ aggregateTimeout: 100 });
+		/** @type {string[]} */
+		const events = [];
+		wp.on("change", (file, _mtime, _explanation, kind) => {
+			events.push(`${kind} ${path.relative(fixtures, file)}`);
+		});
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await ready(wp);
+		// created before watchpack can watch the new directories
+		testHelper.dir(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "a", "file"));
+		testHelper.dir(path.join("dir", "a", "b"));
+		testHelper.file(path.join("dir", "a", "b", "deep"));
+		await tick(1000);
+		wp.close();
+		expect(events).toEqual(
+			expect.arrayContaining([
+				`add-dir ${path.join("dir", "a")}`,
+				`add ${path.join("dir", "a", "file")}`,
+				`add-dir ${path.join("dir", "a", "b")}`,
+				`add ${path.join("dir", "a", "b", "deep")}`,
+			]),
+		);
+	});
+
+	it("reports the old files of a directory moved in, despite startTime", async () => {
+		testHelper.dir("dir");
+		testHelper.dir("outside");
+		testHelper.file(path.join("outside", "old"));
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 100 });
+		/** @type {string[]} */
+		const events = [];
+		wp.on("change", (file, _mtime, _explanation, kind) => {
+			events.push(`${kind} ${path.relative(fixtures, file)}`);
+		});
+		wp.watch({
+			directories: [path.join(fixtures, "dir")],
+			startTime: Date.now(),
+		});
+		await ready(wp);
+		testHelper.rename("outside", path.join("dir", "moved"));
+		await tick(1000);
+		wp.close();
+		expect(events).toEqual(
+			expect.arrayContaining([
+				`add-dir ${path.join("dir", "moved")}`,
+				`add ${path.join("dir", "moved", "old")}`,
+			]),
+		);
+	});
+
 	it("passes the change kind for a watched file", async () => {
 		const wp = new Watchpack({ aggregateTimeout: 100 });
 		/** @type {ChangeKind[]} */
