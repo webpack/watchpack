@@ -398,7 +398,7 @@ describe("Watchpack internal watcher classes", () => {
 		w.on("change", () => {
 			changeCount++;
 		});
-		fw.watcher.emit("change", Date.now(), "change", false);
+		fw.watcher.emit("change", Date.now(), "change", false, "change");
 		expect(changeCount).toBe(2);
 		w.close();
 	});
@@ -504,7 +504,7 @@ describe("Watchpack internal watcher classes", () => {
 			removeCount++;
 		});
 
-		dw.watcher.emit("change", "file-a", Date.now(), "change", false);
+		dw.watcher.emit("change", "file-a", Date.now(), "change", false, "change");
 		expect(changeCount).toBe(2);
 
 		dw.watcher.emit("initial-missing", "scan (missing)");
