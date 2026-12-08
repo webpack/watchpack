@@ -103,7 +103,8 @@ const wp = new Watchpack({ poll: 1000 });
 
 - `false` (default): watches exactly the paths given, whether they are real files or symlinks. Use this when symlinks are already resolved.
 - `true`: also follows symlinks and watches their targets, so changes to the target are noticed. This costs some performance. Which path the events report depends on what was watched:
-  - a directory reached through a symlink: `change` reports the target's real path, `aggregated` the watched directory;
+  - a path in `directories` that is itself a symlink: `change` reports the target's real path, `aggregated` the watched directory;
+  - a symlink inside a watched directory (`/project/src/link` pointing to `/other`): `change` reports the path through the link, such as `/project/src/link/foo`, and `aggregated` the watched directory;
   - a file passed in `files` through a symlink: both report the path you passed.
 
 ```js
@@ -266,7 +267,7 @@ const info = entries.get("/project/src/index.js");
 // undefined for a path watchpack knows nothing about
 ```
 
-Entries appear once the initial scan of the containing directory is done. Right after `watch()`, a watched file can still be `undefined`, even if it exists, and a missing one turns `null` only after the scan. Read the entries after the first event, or after a short wait, rather than treating `undefined` as "unknown".
+Entries appear once the initial scan of the containing directory is done. Right after `watch()`, a watched file can still be `undefined`, even if it exists, and a missing one turns `null` only after the scan. `Watchpack` has no event that marks the end of the initial scan: neither the first event nor a short wait guarantees it, as the scan can report one file before it reaches the next. Code that reads the entries must handle `undefined` and not take it as proof that a path is unknown or missing.
 
 - `safeTime`: a point in time before which all changes to the file happened.
 - `timestamp`: the file's `mtime`. Present for files only.
