@@ -180,6 +180,14 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	reportKnownContent(directoryPath: string, type: EventType): void;
 	/**
+	 * What the scans found in this directory and in the nested ones: only
+	 * real names, not the paths that watchers subscribed to (on a
+	 * case-insensitive file system those can name a file in other casing)
+	 * @param {Map<string, Entry>} files files found
+	 * @param {string[]} directories directories found
+	 */
+	collectScanned(files: Map<string, Entry>, directories: string[]): void;
+	/**
 	 * @param {string} directoryPath directory path
 	 * @param {string=} realPath real path of a symlinked directory that is followed
 	 * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then

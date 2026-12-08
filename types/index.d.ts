@@ -193,6 +193,7 @@ declare class Watchpack extends EventEmitter<{
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
+	_readyEmitted: number;
 	/**
 	 * @overload
 	 * @param {Iterable<string>} arg1 files

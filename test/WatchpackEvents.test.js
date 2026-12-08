@@ -257,6 +257,59 @@ describe("Watchpack events", () => {
 		wp.close();
 	});
 
+	it("emits no ready for a watch() replaced from a listener during the scan", async () => {
+		testHelper.dir("a");
+		testHelper.file(path.join("a", "file"));
+		testHelper.dir("b");
+		testHelper.file(path.join("b", "file"));
+		await tick(1000);
+		const wp = new Watchpack({});
+		/** @type {boolean[]} */
+		const complete = [];
+		wp.on("ready", () => {
+			complete.push(
+				Boolean(wp.getTimeInfoEntries().get(path.join(fixtures, "b", "file"))),
+			);
+		});
+		let replaced = false;
+		wp.on("change", () => {
+			if (replaced) return;
+			replaced = true;
+			// closes the watcher of "a", whose scan was waited for
+			wp.watch({ directories: [path.join(fixtures, "b")] });
+		});
+		// a past startTime reports the files during the initial scan
+		wp.watch({ directories: [path.join(fixtures, "a")], startTime: 1 });
+		await waitFor(() => complete.length > 0);
+		await tick(300);
+		wp.close();
+		expect(replaced).toBe(true);
+		expect(complete).toEqual([true]);
+	});
+
+	it("emits ready once for a watch() repeated from a listener during the scan", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "file"));
+		await tick(1000);
+		const wp = new Watchpack({});
+		let readyCount = 0;
+		wp.on("ready", () => {
+			readyCount++;
+		});
+		let repeated = false;
+		wp.on("change", () => {
+			if (repeated) return;
+			repeated = true;
+			wp.watch({ directories: [path.join(fixtures, "dir")], startTime: 1 });
+		});
+		wp.watch({ directories: [path.join(fixtures, "dir")], startTime: 1 });
+		await waitFor(() => readyCount > 0);
+		await tick(300);
+		wp.close();
+		expect(repeated).toBe(true);
+		expect(readyCount).toBe(1);
+	});
+
 	it("emits ready for missing paths", async () => {
 		const wp = new Watchpack({});
 		wp.watch({
