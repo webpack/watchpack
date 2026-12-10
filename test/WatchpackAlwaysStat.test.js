@@ -86,4 +86,17 @@ describe("alwaysStat", () => {
 		expect(removedArgs[4]).toBeUndefined();
 		wp.close();
 	});
+
+	it("passes no stats for a path that is gone before it is stat'ed", () => {
+		const wp = new Watchpack({ alwaysStat: true });
+		/** @type {unknown[][]} */
+		const seen = [];
+		wp.on("change", (...args) => seen.push(args));
+		const gone = path.join(fixtures, "gone");
+		// what the watchers report for a file removed right after it changed
+		/** @type {{ _onChange: (item: string, mtime: number, file: string, type: string, kind: string) => void }} */
+		(/** @type {unknown} */ (wp))._onChange(gone, 1, gone, "change", "change");
+		expect(seen).toEqual([[gone, 1, "change", "change", undefined]]);
+		wp.close();
+	});
 });
