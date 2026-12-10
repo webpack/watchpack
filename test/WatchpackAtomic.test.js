@@ -176,6 +176,35 @@ describe("atomic", () => {
 		wp.close();
 	});
 
+	it("records a large batch of held removals when paused", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+
+		// more than a call can take as arguments
+		for (let i = 0; i < 200000; i++) {
+			wp._onChange(
+				dir,
+				Date.now(),
+				path.join(dir, `f${i}`),
+				"rename",
+				"unlink",
+			);
+		}
+		wp.pause();
+
+		expect(
+			/** @type {{ _heldRemovals: Map<string, unknown> }} */ (
+				/** @type {unknown} */ (wp)
+			)._heldRemovals.size,
+		).toBe(0);
+		expect([...wp.getAggregated().changes]).toEqual([dir]);
+		wp.close();
+	});
+
 	it("reports a watched directory as removed when a file in it was removed first", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
