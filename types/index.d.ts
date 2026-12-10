@@ -23,6 +23,8 @@ declare namespace _exports {
 		Aggregated,
 		WatchMethodOptions,
 		Times,
+		PathKind,
+		WatchPathsOptions,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -103,6 +105,10 @@ type WatchMethodOptions = {
 	startTime?: number;
 };
 type Times = Record<string, number>;
+type PathKind = "file" | "directory" | "missing";
+type WatchPathsOptions = {
+	startTime?: number;
+};
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened
@@ -194,6 +200,26 @@ declare class Watchpack extends EventEmitter<{
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
 	_readyEmitted: number;
+	/** @type {{ files: Iterable<string>, directories: Iterable<string>, missing: Iterable<string> }} */
+	_requested: {
+		files: Iterable<string>;
+		directories: Iterable<string>;
+		missing: Iterable<string>;
+	};
+	/** @type {Map<string, PathKind>} */
+	_pathKinds: Map<string, PathKind>;
+	/** @type {Set<string>} */
+	_recheck: Set<string>;
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths: files, directories or paths that do not exist yet
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	watch(
+		arg1: string | Iterable<string>,
+		arg2?: WatchPathsOptions | undefined,
+	): void;
 	/**
 	 * @overload
 	 * @param {Iterable<string>} arg1 files
@@ -212,6 +238,68 @@ declare class Watchpack extends EventEmitter<{
 	 * @returns {void}
 	 */
 	watch(arg1: WatchMethodOptions): void;
+	/**
+	 * Watches more paths, keeping what is watched already. Each path is a
+	 * file, a directory or a path that does not exist yet; a stat tells which.
+	 * Uses the `startTime` of the latest `watch()` call, emits no "ready".
+	 * @param {string | Iterable<string>} paths paths
+	 * @returns {void}
+	 */
+	add(paths: string | Iterable<string>): void;
+	/**
+	 * Stops watching paths passed to `watch()` or `add()` before, keeping the
+	 * others. A path inside a watched directory is still reported for it.
+	 * @param {string | Iterable<string>} paths paths
+	 * @returns {void}
+	 */
+	unwatch(paths: string | Iterable<string>): void;
+	/**
+	 * @returns {{ files: Set<string>, directories: Set<string>, missing: Set<string> }} empty lists
+	 */
+	_emptyRequested(): {
+		files: Set<string>;
+		directories: Set<string>;
+		missing: Set<string>;
+	};
+	/**
+	 * The paths watched now, as sets that `add()` and `unwatch()` can change.
+	 * @returns {{ files: Set<string>, directories: Set<string>, missing: Set<string> }} watched paths
+	 */
+	_takeRequested(): {
+		files: Set<string>;
+		directories: Set<string>;
+		missing: Set<string>;
+	};
+	/**
+	 * @param {{ files: Set<string>, directories: Set<string>, missing: Set<string> }} requested lists to add to
+	 * @param {string | Iterable<string>} paths paths
+	 */
+	_addPaths(
+		requested: {
+			files: Set<string>;
+			directories: Set<string>;
+			missing: Set<string>;
+		},
+		paths: string | Iterable<string>,
+	): void;
+	/**
+	 * Watches a path given as a plain path as what it is now, e.g. a directory
+	 * that was missing before.
+	 * @param {string} item path
+	 */
+	_recheckPath(item: string): void;
+	/**
+	 * @param {Iterable<string>} files files
+	 * @param {Iterable<string>} directories directories
+	 * @param {Iterable<string>} missing paths that may not exist
+	 * @param {number=} startTime start time
+	 */
+	_update(
+		files: Iterable<string>,
+		directories: Iterable<string>,
+		missing: Iterable<string>,
+		startTime?: number | undefined,
+	): void;
 	/**
 	 * Emits "ready" once the directory watchers of the latest `watch()` call
 	 * have done their initial scans, including the nested directories.

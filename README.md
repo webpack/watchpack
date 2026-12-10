@@ -189,6 +189,21 @@ wp.on("change", (filePath) => {
 
 The older form `wp.watch(files, directories, startTime)` is still supported.
 
+### Plain paths
+
+```js
+wp.watch(paths, { startTime });
+```
+
+`paths` is one path or a list of them. Each is watched as what it is when `watch()` runs: a directory as `directories`, a file as `files`, and a path that does not exist yet as `missing`. A path that was missing or a file and becomes a directory is watched as a directory from then on, so files created inside it are reported. `startTime` is optional, as above.
+
+```js
+wp.watch(["/project/src", "/project/package.json", "/project/.env"]);
+// /project/src          -> a directory: its content is watched
+// /project/package.json -> a file
+// /project/.env         -> missing: reported once it is created
+```
+
 ## Events
 
 ### `change`
@@ -427,6 +442,24 @@ wp.watch({ directories: ["/project/src"], startTime: lastRun });
 ```
 
 ## Methods
+
+### `add(paths)`
+
+Watches more paths, one or a list, and keeps everything watched already. Each path is sorted like the [plain paths](#plain-paths) of `watch()`. The `startTime` of the latest `watch()` call applies. No `ready` event follows.
+
+```js
+wp.watch(["/project/src"]);
+// later, e.g. once a config names another folder
+wp.add("/project/assets");
+```
+
+### `unwatch(paths)`
+
+Stops watching paths, one or a list, that were passed to `watch()` or `add()`. The other paths stay watched. A path inside a watched directory is still reported for that directory.
+
+```js
+wp.unwatch("/project/assets");
+```
 
 ### `pause()`
 
