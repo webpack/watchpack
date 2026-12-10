@@ -178,4 +178,28 @@ describe("Watchpack error event", () => {
 		expect(dirWatcher.closed).toBe(true);
 		expect(dirWatcher.timeout).toBeUndefined();
 	});
+
+	it("does not emit to an instance closed by another listener", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const options = { aggregateTimeout: 50 };
+		const first = new Watchpack(options);
+		const second = new Watchpack(options);
+		/** @type {unknown[]} */
+		const errors = [];
+		first.on("error", (err) => {
+			errors.push(err);
+			first.close();
+			second.close();
+		});
+		second.on("error", (err) => errors.push(err));
+		const bothReady = Promise.all([ready(first), ready(second)]);
+		first.watch([dir]);
+		second.watch([dir]);
+		await bothReady;
+		const err = new Error("shared failed");
+		directoryWatcherOf(first, dir).onStatsError(err);
+		expect(errors).toEqual([err]);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
 });
