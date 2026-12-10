@@ -1,0 +1,136 @@
+"use strict";
+
+const path = require("path");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "ready" event
+ */
+const ready = (wp) =>
+	new Promise((resolve) => {
+		wp.once("ready", () => resolve(undefined));
+	});
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {string[]} "kind path" of each change event, paths relative to the fixtures
+ */
+const record = (wp) => {
+	/** @type {string[]} */
+	const events = [];
+	wp.on("change", (file, mtime, type, kind) => {
+		events.push(`${kind} ${path.relative(fixtures, file)}`);
+	});
+	return events;
+};
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @param {string} file path relative to the fixtures
+ * @returns {Promise<void>} resolves on a change event for that path
+ */
+const changeOf = (wp, file) =>
+	new Promise((resolve) => {
+		/**
+		 * @param {string} changed changed path
+		 */
+		const listener = (changed) => {
+			if (changed !== path.join(fixtures, file)) return;
+			wp.removeListener("change", listener);
+			resolve(undefined);
+		};
+		wp.on("change", listener);
+	});
+
+describe("depth", () => {
+	beforeEach((done) => {
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		testHelper.after(done);
+	});
+
+	it("reports only the entries of a watched directory with depth 0", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		const events = record(wp);
+		/** @type {Set<string>[]} */
+		const aggregated = [];
+		wp.on("aggregated", (changes) => aggregated.push(changes));
+
+		testHelper.file(path.join("dir", "sub", "deep"));
+		const added = changeOf(wp, path.join("dir", "a"));
+		// after the deeper file, so that its events came before
+		await new Promise((resolve) => {
+			setTimeout(resolve, 300);
+		});
+		testHelper.file(path.join("dir", "a"));
+		await added;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 300);
+		});
+
+		expect(events).toEqual([`add ${path.join("dir", "a")}`]);
+		expect(aggregated.map((changes) => [...changes])).toEqual([
+			[path.join(fixtures, "dir")],
+		]);
+		wp.close();
+	});
+
+	it("reports one level of subdirectories with depth 1", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub", "sub2"));
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 1 });
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		const events = record(wp);
+
+		testHelper.file(path.join("dir", "sub", "sub2", "deep"));
+		const added = changeOf(wp, path.join("dir", "sub", "a"));
+		await new Promise((resolve) => {
+			setTimeout(resolve, 300);
+		});
+		testHelper.file(path.join("dir", "sub", "a"));
+		await added;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 300);
+		});
+
+		expect(events).toEqual([`add ${path.join("dir", "sub", "a")}`]);
+		wp.close();
+	});
+
+	it("reports only what is shallow enough of what exists with startTime 0", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "sub", "b"));
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const events = record(wp);
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")], { startTime: 0 });
+		await isReady;
+		expect(events.sort()).toEqual(
+			[
+				`add ${path.join("dir", "a")}`,
+				`add-dir ${path.join("dir", "sub")}`,
+			].sort(),
+		);
+		wp.close();
+	});
+});
