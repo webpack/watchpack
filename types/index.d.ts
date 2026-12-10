@@ -58,6 +58,7 @@ type WatcherOptions = {
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
 	ignoreInitial?: boolean;
+	alwaysStat?: boolean;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -110,13 +111,14 @@ type WatchPathsOptions = {
 };
 type WatchpackEvents = {
 	/**
-	 * change event, `kind` tells what happened
+	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
 	 */
 	change: (
 		file: string,
 		mtime: number,
 		type: EventType,
 		kind: ChangeKind,
+		stats?: import("fs").Stats,
 	) => void;
 	/**
 	 * remove event
@@ -142,7 +144,7 @@ type WatchpackExports = typeof Watchpack & {
 };
 /**
  * @typedef {object} WatchpackEvents
- * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind) => void} change change event, `kind` tells what happened
+ * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind, stats?: import("fs").Stats) => void} change change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
  * @property {(file: string, type: EventType) => void} remove remove event
  * @property {(changes: Changes, removals: Removals) => void} aggregated aggregated event
  * @property {() => void} ready ready event, once the initial scans of a `watch()` call are done
@@ -153,13 +155,14 @@ type WatchpackExports = typeof Watchpack & {
  */
 declare class Watchpack extends EventEmitter<{
 	/**
-	 * change event, `kind` tells what happened
+	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
 	 */
 	change: [
 		file: string,
 		mtime: number,
 		type: EventType,
 		kind: import("./DirectoryWatcher").ChangeKind,
+		stats?: fs.Stats | undefined,
 	];
 	/**
 	 * remove event
@@ -295,6 +298,7 @@ declare class Watchpack extends EventEmitter<{
 	_scheduleAggregated(): void;
 }
 import globToRegExp = require("./util/globToRegExp");
+import fs = require("graceful-fs");
 import { EventEmitter } from "events";
 declare class WatchpackFileWatcher {
 	/**
