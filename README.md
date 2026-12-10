@@ -68,6 +68,7 @@ const wp = new Watchpack({
 	poll: undefined,
 	followSymlinks: false,
 	ignored: undefined,
+	ignoreInitial: true,
 });
 ```
 
@@ -77,6 +78,7 @@ const wp = new Watchpack({
 | [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                      |
 | [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
 | [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
+| [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.       |
 
 ### `aggregateTimeout`
 
@@ -150,6 +152,22 @@ new Watchpack({
 	ignored: (filePath) => filePath.includes(`${require("path").sep}cache`),
 });
 ```
+
+### `ignoreInitial`
+
+```js
+const wp = new Watchpack({ ignoreInitial: false });
+wp.on("change", (filePath, mtime, explanation, kind) => {
+	// first every file and directory that exists, as "add" and "add-dir",
+	// then the changes made while watching
+});
+wp.on("ready", () => {
+	// every existing file and directory has been reported
+});
+wp.watch(["/project/src"]);
+```
+
+By default, watchpack reports only what changes after watching starts. With `ignoreInitial: false`, the initial scan reports every file inside watched directories as `add`, every directory as `add-dir`, and every watched file as `add`, before [`ready`](#ready), like chokidar's default. It is the same as passing `startTime: 0` to `watch()`; a `startTime` passed to `watch()` takes precedence. A later `watch()` call reports only the paths it adds.
 
 ## Watching: `watch()`
 

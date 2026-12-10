@@ -57,6 +57,7 @@ type WatcherOptions = {
 };
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
+	ignoreInitial?: boolean;
 };
 type NormalizedWatchOptions = {
 	/**
