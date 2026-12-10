@@ -146,4 +146,36 @@ describe("Watchpack error event", () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 		wp.close();
 	});
+
+	it("stops recovering when the error listener closes the watcher", async () => {
+		testHelper.dir("dir");
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const dir = path.join(fixtures, "dir");
+		wp.on("error", () => wp.close());
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const { watcherManager } = wp;
+		const dirWatcher = directoryWatcherOf(wp, dir);
+		dirWatcher.onWatcherError(
+			Object.assign(new Error("io failed"), { code: "EIO" }),
+		);
+		expect(dirWatcher.closed).toBe(true);
+		// no subscription in the parent directory is left behind
+		expect([...watcherManager.directoryWatchers.keys()]).toEqual([]);
+	});
+
+	it("does not poll again when the error listener closes the watcher", async () => {
+		testHelper.dir("dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, poll: 5000 });
+		const dir = path.join(fixtures, "dir");
+		wp.on("error", () => wp.close());
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const dirWatcher = directoryWatcherOf(wp, dir);
+		dirWatcher.onScanError(new Error("scan failed"));
+		expect(dirWatcher.closed).toBe(true);
+		expect(dirWatcher.timeout).toBeUndefined();
+	});
 });
