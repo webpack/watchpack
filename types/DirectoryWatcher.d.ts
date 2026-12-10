@@ -296,9 +296,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
+	 * @param {number=} depth how many levels of subdirectories count, all when undefined
 	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
 	 */
-	getSafeTime(visited: Set<DirectoryWatcher>): number;
+	getSafeTime(
+		visited: Set<DirectoryWatcher>,
+		depth?: number | undefined,
+	): number;
 	/**
 	 * @param {EventType} eventType event type
 	 * @param {string=} filename filename
