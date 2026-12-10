@@ -179,12 +179,15 @@ describe("whenReady", () => {
 			calls++;
 		});
 		expect(calls).toBe(0);
-		watcher.close();
+		// closes the directory watcher itself: on macOS the nested watcher also
+		// watches in this directory, so closing `watcher` alone would keep it
+		directoryWatcher.close();
 		expect(calls).toBe(1);
 		expect(nested.closed).toBe(false);
 		nested.initialScan = false;
 		nested.flushReadyCallbacks();
 		expect(calls).toBe(1);
+		watcher.close();
 		other.close();
 	});
 
