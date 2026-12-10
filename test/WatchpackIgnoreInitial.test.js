@@ -267,6 +267,32 @@ describe("ignoreInitial", () => {
 		wp2.close();
 	});
 
+	it("reports a file once to a watcher that attached while the scan reported it", async () => {
+		testHelper.dir("dir");
+		for (const name of ["a", "b", "c"]) {
+			testHelper.file(path.join("dir", name));
+		}
+		const options = { aggregateTimeout: 50, ignoreInitial: false };
+		const wp1 = new Watchpack(options);
+		const wp2 = new Watchpack(options);
+		const events = record(wp2);
+		const isReady = ready(wp2);
+		// the scan tells the watcher of the file first, then the directory's
+		wp1.once("change", () => {
+			wp2.watch([path.join(fixtures, "dir")]);
+		});
+		wp1.watch({ files: [path.join(fixtures, "dir", "b")] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events.sort()).toEqual(
+			["a", "b", "c"].map((name) => `add ${path.join("dir", name)}`),
+		);
+		wp1.close();
+		wp2.close();
+	});
+
 	it("reports a known file watched in other casing where names ignore case", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
@@ -287,6 +313,39 @@ describe("ignoreInitial", () => {
 		});
 		await isReady;
 		expect(events).toContain(`add ${path.join("dir", "A")}`);
+		wp.close();
+	});
+
+	it("reports a known directory watched in other casing where names ignore case", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "a"));
+		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		let isReady = ready(wp);
+		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
+		await isReady;
+		const directoryWatcher = /** @type {{ caseInsensitive?: boolean }} */ (
+			wp.watcherManager.directoryWatchers.get(path.join(fixtures, "dir"))
+		);
+		// as learned on a case-insensitive file system
+		directoryWatcher.caseInsensitive = true;
+		const events = record(wp);
+		/** @type {string[]} */
+		const removed = [];
+		wp.on("remove", (item) => removed.push(item));
+		isReady = ready(wp);
+		wp.watch({
+			files: [
+				path.join(fixtures, "dir", "a"),
+				path.join(fixtures, "dir", "SUB"),
+			],
+		});
+		await isReady;
+		await new Promise((resolve) => {
+			setImmediate(resolve);
+		});
+		expect(events).toContain(`add ${path.join("dir", "SUB")}`);
+		expect(removed).toEqual([]);
 		wp.close();
 	});
 });

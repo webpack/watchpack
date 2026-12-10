@@ -415,6 +415,19 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @returns {string | undefined} the file it names on a case-insensitive file system
 	 */
 	getFileWithOtherCase(target: string): string | undefined;
+	/**
+	 * @param {string} target a watched path that is not in `directories`
+	 * @returns {string | undefined} the directory it names on a case-insensitive file system
+	 */
+	getDirectoryWithOtherCase(target: string): string | undefined;
+	/**
+	 * Whether a name in other casing is the known entry, as it is on a
+	 * case-insensitive file system; finds that out once when unknown.
+	 * @param {string} target a watched path
+	 * @param {string} known a known entry whose name differs only in case
+	 * @returns {boolean} true when both name the same entry
+	 */
+	isSameEntry(target: string, known: string): boolean;
 	close(): void;
 }
 declare namespace DirectoryWatcher {
@@ -465,6 +478,12 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	startTime: number | undefined;
 	closed: boolean;
 	attached: boolean;
+	/**
+	 * what it gets reported on attach with start time 0, until then: the
+	 * scan that is reporting one of them right now does not report it again
+	 * @type {Set<string> | undefined}
+	 */
+	knownOnAttach: Set<string> | undefined;
 	seq: number;
 	/**
 	 * whom the listeners of this watcher forward events to, so that they
