@@ -232,7 +232,7 @@ Starts watching. Each call replaces what the previous call watched; watchers tha
 | `missing`     | `Iterable<string>` | Files or directories that are expected not to exist. Only their existence is tracked: a `change` event is emitted when one appears. No `remove` event is emitted when one is not found at the start.               |
 | `startTime`   | `number`           | Optional. A timestamp in ms. Changes made after this time but before watching started are reported too.                                                                                                            |
 
-All paths must be absolute.
+All paths must be absolute, unless the [`cwd`](#cwd) option is set.
 
 ```js
 const fs = require("fs");

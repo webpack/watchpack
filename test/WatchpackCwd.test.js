@@ -100,6 +100,22 @@ describe("cwd", () => {
 		wp.close();
 	});
 
+	it("watches an absolute path as it was given", async () => {
+		testHelper.dir("dir");
+		testHelper.file("a");
+		// through a symlink, ".." would lead somewhere else than resolving it
+		const file = `${path.join(fixtures, "dir")}${path.sep}..${path.sep}a`;
+		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const isReady = ready(wp);
+		wp.watch({ files: [file, "b"] });
+		await isReady;
+
+		expect([...wp.fileWatchers.keys()].sort()).toEqual(
+			[file, path.join(fixtures, "b")].sort(),
+		);
+		wp.close();
+	});
+
 	it("reports the aggregated changes relative to it when paused", async () => {
 		testHelper.dir("dir");
 		const wp = new Watchpack({ aggregateTimeout: 1000, cwd: fixtures });
