@@ -78,7 +78,7 @@ describe("cwd", () => {
 	});
 
 	it("reports absolute paths passed to watch() relative to it", async () => {
-		testHelper.file("a");
+		testHelper.dir("dir");
 		const wp = new Watchpack({
 			aggregateTimeout: 50,
 			// relative to the process working directory
@@ -88,14 +88,15 @@ describe("cwd", () => {
 		const changes = [];
 		wp.on("change", (file) => changes.push(file));
 		const isReady = ready(wp);
-		wp.watch([path.join(fixtures, "a")]);
+		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
 
 		const done = aggregated(wp);
-		testHelper.file("a");
-		await done;
+		testHelper.file(path.join("dir", "a"));
+		const [changed] = await done;
 
-		expect(changes).toContain("a");
+		expect(changes).toContain(path.join("dir", "a"));
+		expect([...changed]).toEqual(["dir"]);
 		wp.close();
 	});
 
