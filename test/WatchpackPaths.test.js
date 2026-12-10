@@ -1,11 +1,22 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
+
+let symlinksSupported = false;
+try {
+	const probe = path.join(__dirname, "symlink-probe-paths");
+	fs.symlinkSync(__dirname, probe, "dir");
+	fs.unlinkSync(probe);
+	symlinksSupported = true;
+} catch (_err) {
+	// no symlinks here
+}
 
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
@@ -236,6 +247,39 @@ describe("Watchpack paths", () => {
 		expect(wp.directoryWatchers.size).toBe(0);
 		wp.close();
 	});
+
+	if (symlinksSupported) {
+		it("leaves no watcher open when close() finishes the ready check", async () => {
+			testHelper.dir("one");
+			testHelper.dir("sub");
+			testHelper.file("outside");
+			await tick(1000);
+			// "sub" is scanned already, the ready check waits for "one" only
+			const other = new Watchpack({});
+			other.watch([abs("sub")]);
+			await ready(other);
+			const wp = new Watchpack({ followSymlinks: true });
+			/** @type {{ watcher: { closed: boolean } }[]} */
+			const created = [];
+			const originalSet = wp.fileWatchers.set;
+			wp.fileWatchers.set = function set(key, value) {
+				created.push(value);
+				return originalSet.call(this, key, value);
+			};
+			wp.watch([abs("one"), abs(path.join("sub", "later"))]);
+			// the ready check is waiting for the scans
+			await new Promise((resolve) => {
+				process.nextTick(resolve);
+			});
+			// closing "one" ends the ready check, which finds "later" changed
+			testHelper.symlinkFile(path.join("sub", "later"), abs("outside"));
+			wp.close();
+			other.close();
+			for (const watcher of created) {
+				expect(watcher.watcher.closed).toBe(true);
+			}
+		});
+	}
 
 	it("forgets the watched paths on close", () => {
 		testHelper.dir("one");
