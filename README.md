@@ -311,6 +311,16 @@ await ready;
 const entries = wp.getTimeInfoEntries();
 ```
 
+### `error`
+
+```js
+wp.on("error", (err) => {
+	console.warn(`watching failed: ${err.message}`);
+});
+```
+
+Emitted when watching or scanning a directory fails, for an error watchpack does not handle itself. Without an `error` listener, such errors are logged with `console.error` as before, and never thrown. Errors that watchpack expects stay silent: entries that cannot be read (`EPERM`, `EACCES`) and directories that are removed. A directory used by several `Watchpack` instances emits the error on each of them, once. On reaching the limit of the system for watchers (`EMFILE`, `ENOSPC`), watchpack polls the directories it cannot watch and logs that once, rather than emitting it.
+
 ### Reading events with `for await`
 
 `Watchpack` is an `EventEmitter`, so Node's [`events.on()`](https://nodejs.org/api/events.html#eventsonemitter-eventname-options) turns any event into an async iterator. Each iteration yields the event's arguments as an array. `events.on()` needs Node.js 12.16+ on 12.x, or 13.6+; the `signal` option and the global `AbortController` used below need Node.js 15.4+.

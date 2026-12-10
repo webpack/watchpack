@@ -129,6 +129,10 @@ type WatchpackEvents = {
 	 * ready event, once the initial scans of a `watch()` call are done
 	 */
 	ready: () => void;
+	/**
+	 * error event, for watcher and scan errors, which are logged when no listener is attached
+	 */
+	error: (err: unknown) => void;
 };
 type WatchpackExports = typeof Watchpack & {
 	util: {
@@ -141,6 +145,7 @@ type WatchpackExports = typeof Watchpack & {
  * @property {(file: string, type: EventType) => void} remove remove event
  * @property {(changes: Changes, removals: Removals) => void} aggregated aggregated event
  * @property {() => void} ready ready event, once the initial scans of a `watch()` call are done
+ * @property {(err: unknown) => void} error error event, for watcher and scan errors, which are logged when no listener is attached
  */
 /**
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
@@ -167,6 +172,10 @@ declare class Watchpack extends EventEmitter<{
 	 * ready event, once the initial scans of a `watch()` call are done
 	 */
 	ready: [];
+	/**
+	 * error event, for watcher and scan errors, which are logged when no listener is attached
+	 */
+	error: [err: unknown];
 }> {
 	/**
 	 * @param {WatchOptions=} options options
@@ -255,6 +264,14 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	getAggregated(): Aggregated;
 	/**
+	 * Emits an error to the `error` listeners, once per error even when several
+	 * subscriptions of this instance share the directory watcher that failed.
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	_onError(err: unknown, seen: Set<unknown>): boolean;
+	/**
 	 * @param {string} item item
 	 * @param {number} mtime mtime
 	 * @param {string} file file
@@ -299,6 +316,12 @@ declare class WatchpackFileWatcher {
 	 * @param {string | string[]} files files
 	 */
 	update(files: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
 	close(): void;
 }
 declare class WatchpackDirectoryWatcher {
@@ -322,5 +345,11 @@ declare class WatchpackDirectoryWatcher {
 	 * @param {string | string[]} directories directories
 	 */
 	update(directories: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
 	close(): void;
 }

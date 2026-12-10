@@ -318,6 +318,22 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
 	/**
+	 * Passes an error to the `error` listeners of the Watchpack instances that
+	 * use this directory, or logs it when none listens.
+	 * @param {unknown} err error
+	 * @param {string} label what failed, for the log
+	 */
+	reportError(err: unknown, label: string): void;
+	/**
+	 * Passes an error to the owners of the watchers of this directory: the
+	 * Watchpack subscriptions, and the directory watchers that watch this one
+	 * as nested directory or symlink target.
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen directory watchers and Watchpack instances already reached, so each gets an error once
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
+	/**
 	 * Calls back once the initial scan of this directory, the discovery of the
 	 * symlinks it follows, and the same for the nested directories watched at
 	 * that point, are done (or the watcher closed).
@@ -410,6 +426,7 @@ declare namespace DirectoryWatcher {
 		ChangeKind,
 		FileWatcherEvents,
 		DirectoryWatcherEvents,
+		ErrorOwner,
 		InitialScanRemoved,
 		SymlinkScope,
 		WatchpackEvents,
@@ -417,22 +434,6 @@ declare namespace DirectoryWatcher {
 	};
 }
 import { EventEmitter } from "events";
-/** @typedef {"add" | "change"} FileChangeKind */
-/** @typedef {"add" | "add-dir" | "change" | "unlink" | "unlink-dir"} ChangeKind */
-/**
- * @typedef {object} FileWatcherEvents
- * @property {(type: EventType) => void} initial-missing initial missing event
- * @property {(mtime: number, type: EventType, initial: boolean, kind: FileChangeKind) => void} change change event, `kind` is "add" when the file appeared
- * @property {(type: EventType) => void} remove remove event
- * @property {() => void} closed closed event
- */
-/**
- * @typedef {object} DirectoryWatcherEvents
- * @property {(type: EventType) => void} initial-missing initial missing event
- * @property {((file: string, mtime: number | null, type: EventType, initial: boolean, kind: ChangeKind) => void)} change change event, `kind` tells an added, changed or removed file or directory
- * @property {(type: EventType) => void} remove remove event
- * @property {() => void} closed closed event
- */
 /**
  * @template {EventMap} T
  * @extends {EventEmitter<{ [K in keyof T]: Parameters<T[K]> }>}
@@ -540,6 +541,12 @@ type DirectoryWatcherEvents = {
 	 * closed event
 	 */
 	closed: () => void;
+};
+type ErrorOwner = {
+	/**
+	 * takes an error, true when a listener took it
+	 */
+	onError: (err: unknown, seen: Set<unknown>) => boolean;
 };
 type InitialScanRemoved = Set<string>;
 type SymlinkScope = {
