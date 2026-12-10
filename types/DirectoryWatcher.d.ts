@@ -63,6 +63,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
 	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
 	lastWatchEvent: number;
+	lastRemoval: number;
 	initialScan: boolean;
 	/** @type {undefined | (() => void)[]} */
 	_readyCallbacks: undefined | (() => void)[];
@@ -309,7 +310,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	): [string | undefined, number, "add" | "add-dir"][];
 	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
-	 * @param {number=} depth how many levels of subdirectories count, all when undefined
+	 * @param {number=} depth how many levels of subdirectories count, all when undefined; with a depth, removals within it count too
 	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
 	 */
 	getSafeTime(
