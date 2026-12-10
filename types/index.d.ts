@@ -200,16 +200,16 @@ declare class Watchpack extends EventEmitter<{
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
 	_readyEmitted: number;
-	/** @type {{ files: Iterable<string>, directories: Iterable<string>, missing: Iterable<string> }} */
-	_requested: {
-		files: Iterable<string>;
-		directories: Iterable<string>;
-		missing: Iterable<string>;
-	};
-	/** @type {Map<string, PathKind>} */
-	_pathKinds: Map<string, PathKind>;
-	/** @type {Set<string>} */
-	_recheck: Set<string>;
+	/** @type {Iterable<string> | undefined} */
+	_requestedFiles: Iterable<string> | undefined;
+	/** @type {Iterable<string> | undefined} */
+	_requestedDirectories: Iterable<string> | undefined;
+	/** @type {Iterable<string> | undefined} */
+	_requestedMissing: Iterable<string> | undefined;
+	/** @type {Map<string, PathKind> | undefined} */
+	_pathKinds: Map<string, PathKind> | undefined;
+	/** @type {Set<string> | undefined} */
+	_recheck: Set<string> | undefined;
 	/**
 	 * @overload
 	 * @param {string | Iterable<string>} arg1 paths: files, directories or paths that do not exist yet
