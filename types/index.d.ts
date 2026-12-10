@@ -60,6 +60,7 @@ type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
 	ignoreInitial?: boolean;
 	alwaysStat?: boolean;
+	atomic?: boolean | number;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -209,6 +210,15 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
+	_atomicDelay: number;
+	/** @type {Map<string, { timer: NodeJS.Timeout, report: () => void }>} */
+	_heldRemovals: Map<
+		string,
+		{
+			timer: NodeJS.Timeout;
+			report: () => void;
+		}
+	>;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -293,10 +303,56 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind what happened to the file or directory
+	 */
+	_reportChange(
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {boolean=} isFile true when a watched file was removed
+	 */
+	_onRemove(
+		item: string,
+		file: string,
+		type: EventType,
+		isFile?: boolean | undefined,
+	): void;
+	/**
+	 * @param {string} item item
 	 * @param {string} file file
 	 * @param {EventType} type type
 	 */
-	_onRemove(item: string, file: string, type: EventType): void;
+	_reportRemove(item: string, file: string, type: EventType): void;
+	/**
+	 * With the `atomic` option, holds back the removal of a file for a moment:
+	 * when the file comes back meanwhile, one change is reported instead.
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @param {() => void} report reports the removal
+	 * @returns {boolean} true when the removal is held back
+	 */
+	_holdRemoval(item: string, file: string, report: () => void): boolean;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @returns {boolean} true when a removal of the file was held back
+	 */
+	_releaseRemoval(item: string, file: string): boolean;
+	/**
+	 * Records the held removals at once, so a paused or closed watcher still
+	 * knows them.
+	 */
+	_flushHeldRemovals(): void;
 	_scheduleAggregated(): void;
 }
 import globToRegExp = require("./util/globToRegExp");

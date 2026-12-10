@@ -70,6 +70,7 @@ const wp = new Watchpack({
 	ignored: undefined,
 	ignoreInitial: true,
 	alwaysStat: false,
+	atomic: false,
 });
 ```
 
@@ -81,6 +82,7 @@ const wp = new Watchpack({
 | [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
 | [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.       |
 | [`alwaysStat`](#alwaysstat)             | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.         |
+| [`atomic`](#atomic)                     | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.      |
 
 ### `aggregateTimeout`
 
@@ -181,6 +183,20 @@ wp.on("change", (filePath, mtime, explanation, kind, stats) => {
 ```
 
 With `alwaysStat: true`, the [`change`](#change) event gets a fifth argument: the `fs.Stats` of the changed file or directory, read with `fs.statSync` when the event is emitted, so a symlink gives the stats of its target. It is `undefined` for a removal (`unlink`, `unlink-dir`) and when the path is gone by then. Each event costs one `stat` call, so leave it off unless the stats are needed.
+
+### `atomic`
+
+Some editors save a file by removing it and writing it again. With `atomic`, a file that comes back within a short delay is reported as one `change` (kind `change`) instead of an `unlink` or `remove` followed by an `add`. `true` waits 100 ms, a number sets the delay in ms. A removal is reported once the delay has passed, so with this option removals are reported that much later.
+
+It applies to files, not directories, and has the same name as chokidar's option. Chokidar turns it on by default. Watchpack does not, so that existing code keeps getting removals right away.
+
+```js
+// a file removed and written again within 100 ms is changed
+new Watchpack({ atomic: true });
+
+// wait up to 300 ms
+new Watchpack({ atomic: 300 });
+```
 
 ## Watching: `watch()`
 
