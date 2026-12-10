@@ -51,8 +51,30 @@ const record = (wp) => {
 	return { changes, removes };
 };
 
-// long enough for the removal to be seen, in polling mode too
-const GAP = 600;
+/**
+ * @param {() => boolean} condition condition
+ * @param {number=} timeout ms to wait at most
+ * @returns {Promise<void>} resolves once the condition holds
+ */
+const waitFor = async (condition, timeout = 10000) => {
+	const end = Date.now() + timeout;
+	while (!condition()) {
+		if (Date.now() > end) throw new Error("timed out");
+		await sleep(10);
+	}
+};
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves once a removal is held back
+ */
+const removalHeld = (wp) =>
+	waitFor(() => {
+		const held = /** @type {{ _heldRemovals?: Map<string, unknown> }} */ (
+			/** @type {unknown} */ (wp)
+		)._heldRemovals;
+		return held !== undefined && held.size > 0;
+	});
 
 describe("atomic", () => {
 	beforeEach((done) => {
@@ -75,7 +97,7 @@ describe("atomic", () => {
 
 		const done = aggregated(wp);
 		testHelper.remove(path.join("dir", "a"));
-		await sleep(GAP);
+		await removalHeld(wp);
 		testHelper.file(path.join("dir", "a"));
 		const [changes, removals] = await done;
 
@@ -101,7 +123,7 @@ describe("atomic", () => {
 
 		const done = aggregated(wp);
 		testHelper.remove("a");
-		await sleep(GAP);
+		await removalHeld(wp);
 		testHelper.file("a");
 		const [changes, removals] = await done;
 
@@ -143,7 +165,7 @@ describe("atomic", () => {
 		const seen = record(wp);
 
 		testHelper.remove("a");
-		await sleep(GAP);
+		await removalHeld(wp);
 		expect(seen.removes).toEqual([]);
 		wp.pause();
 
@@ -151,6 +173,86 @@ describe("atomic", () => {
 		const { changes, removals } = wp.getAggregated();
 		expect(changes.size).toBe(0);
 		expect([...removals]).toEqual([file]);
+		wp.close();
+	});
+
+	it("reports a watched directory as removed when a file in it was removed first", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({ aggregateTimeout: 100, atomic: 500 });
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		/** @type {[Set<string>, Set<string>][]} */
+		const seen = [];
+		wp.on("aggregated", (changes, removals) => seen.push([changes, removals]));
+
+		testHelper.remove("dir");
+		await waitFor(() => seen.some(([, removals]) => removals.has(dir)));
+		// longer than the delay: a removal still held would come now
+		await sleep(800);
+
+		const [changes, removals] = seen[seen.length - 1];
+		expect(changes.has(dir)).toBe(false);
+		expect(removals.has(dir)).toBe(true);
+		wp.close();
+	});
+
+	it("reports the removal of a file that a directory replaced", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 500 });
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		const seen = record(wp);
+
+		testHelper.remove(path.join("dir", "a"));
+		await removalHeld(wp);
+		testHelper.dir(path.join("dir", "a"));
+		await waitFor(() => seen.changes.some((args) => args[3] === "add-dir"));
+		await sleep(800);
+
+		expect(seen.changes.map((args) => args[3])).toEqual(["unlink", "add-dir"]);
+		wp.close();
+	});
+
+	it("does not hold the removal of a directory passed in files", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const isReady = ready(wp);
+		wp.watch({ files: [dir] });
+		await isReady;
+		const seen = record(wp);
+
+		testHelper.remove("dir");
+		// well before the removal of a file would be reported
+		await waitFor(() => seen.removes.length > 0, 2000);
+
+		expect(seen.removes.map((args) => args[0])).toEqual([dir]);
+		wp.close();
+	});
+
+	it("drops a held removal of a path that is not watched anymore", async () => {
+		testHelper.file("a");
+		testHelper.file("b");
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 500 });
+		let isReady = ready(wp);
+		wp.watch({ files: [path.join(fixtures, "a")] });
+		await isReady;
+		const seen = record(wp);
+
+		testHelper.remove("a");
+		await removalHeld(wp);
+		isReady = ready(wp);
+		wp.watch({ files: [path.join(fixtures, "b")] });
+		await isReady;
+		await sleep(800);
+
+		expect(seen.removes).toEqual([]);
+		expect(wp.getAggregated().removals.size).toBe(0);
 		wp.close();
 	});
 });

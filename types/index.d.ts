@@ -25,6 +25,7 @@ declare namespace _exports {
 		Times,
 		WatchPathsOptions,
 		Stats,
+		HeldRemoval,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -112,6 +113,11 @@ type WatchPathsOptions = {
 	startTime?: number;
 };
 type Stats = import("fs").Stats;
+type HeldRemoval = {
+	item: string;
+	timer: NodeJS.Timeout;
+	report: () => void;
+};
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
@@ -211,14 +217,8 @@ declare class Watchpack extends EventEmitter<{
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
 	_atomicDelay: number;
-	/** @type {Map<string, { timer: NodeJS.Timeout, report: () => void }>} */
-	_heldRemovals: Map<
-		string,
-		{
-			timer: NodeJS.Timeout;
-			report: () => void;
-		}
-	>;
+	/** @type {Map<string, HeldRemoval> | undefined} */
+	_heldRemovals: Map<string, HeldRemoval> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -348,6 +348,20 @@ declare class Watchpack extends EventEmitter<{
 	 * @returns {boolean} true when a removal of the file was held back
 	 */
 	_releaseRemoval(item: string, file: string): boolean;
+	/**
+	 * Reports a held removal now.
+	 * @param {string} key item and file
+	 */
+	_settleRemoval(key: string): void;
+	/**
+	 * Reports now the held removals of a watched item.
+	 * @param {string} item item
+	 */
+	_settleRemovalsOf(item: string): void;
+	/**
+	 * Drops the held removals of items that are not watched anymore.
+	 */
+	_dropUnwatchedRemovals(): void;
 	/**
 	 * Records the held removals at once, so a paused or closed watcher still
 	 * knows them.

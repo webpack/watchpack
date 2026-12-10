@@ -119,8 +119,9 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * Emits "remove" to the watchers of a removed item.
 	 * @param {string} itemPath an item path
 	 * @param {EventType} type event type
+	 * @param {boolean} isFile true when a file was removed, not a directory
 	 */
-	emitRemove(itemPath: string, type: EventType): void;
+	emitRemove(itemPath: string, type: EventType, isFile: boolean): void;
 	/**
 	 * @param {string} itemPath an item path
 	 * @param {boolean} initial true when initial, otherwise false
@@ -554,9 +555,9 @@ type FileWatcherEvents = {
 		kind: FileChangeKind,
 	) => void;
 	/**
-	 * remove event
+	 * remove event, `isFile` is true when a file was removed and false for a directory
 	 */
-	remove: (type: EventType) => void;
+	remove: (type: EventType, isFile?: boolean) => void;
 	/**
 	 * closed event
 	 */
