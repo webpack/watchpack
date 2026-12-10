@@ -233,4 +233,38 @@ describe("Watchpack error event", () => {
 		other.close();
 		for (const wp of created) wp.close();
 	});
+
+	it("does not emit to an instance created during delivery through a parent directory", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const dir = path.join(fixtures, "dir");
+		const sub = path.join(dir, "sub");
+		const options = { aggregateTimeout: 50 };
+		// the child watcher of `sub` reaches `child` before the parent `dir`
+		const child = new Watchpack(options);
+		const parent = new Watchpack(options);
+		/** @type {InstanceType<typeof Watchpack>[]} */
+		const created = [];
+		/** @type {string[]} */
+		const received = [];
+		child.on("error", () => {
+			received.push("child");
+			const late = new Watchpack(options);
+			late.on("error", () => received.push("late"));
+			late.watch([dir]);
+			created.push(late);
+		});
+		parent.on("error", () => received.push("parent"));
+		const childReady = ready(child);
+		child.watch([sub]);
+		await childReady;
+		const parentReady = ready(parent);
+		parent.watch([dir]);
+		await parentReady;
+		directoryWatcherOf(child, sub).onStatsError(new Error("nested failed"));
+		expect(received).toEqual(["child", "parent"]);
+		child.close();
+		parent.close();
+		for (const wp of created) wp.close();
+	});
 });

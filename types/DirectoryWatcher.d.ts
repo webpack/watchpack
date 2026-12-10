@@ -330,9 +330,10 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * as nested directory or symlink target.
 	 * @param {unknown} err error
 	 * @param {Set<unknown>} seen directory watchers and Watchpack instances already reached, so each gets an error once
+	 * @param {number} last seq of the last watcher created when the error happened: watchers created later, e.g. by a listener, do not get it
 	 * @returns {boolean} true when a listener took the error
 	 */
-	onError(err: unknown, seen: Set<unknown>): boolean;
+	onError(err: unknown, seen: Set<unknown>, last: number): boolean;
 	/**
 	 * Calls back once the initial scan of this directory, the discovery of the
 	 * symlinks it follows, and the same for the nested directories watched at
@@ -546,7 +547,7 @@ type ErrorOwner = {
 	/**
 	 * takes an error, true when a listener took it
 	 */
-	onError: (err: unknown, seen: Set<unknown>) => boolean;
+	onError: (err: unknown, seen: Set<unknown>, last: number) => boolean;
 };
 type InitialScanRemoved = Set<string>;
 type SymlinkScope = {
