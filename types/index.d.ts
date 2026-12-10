@@ -11,6 +11,7 @@ declare namespace _exports {
 		IgnoredFunction,
 		Ignored,
 		WatcherOptions,
+		AwaitWriteFinishOptions,
 		WatchOptions,
 		NormalizedWatchOptions,
 		EventType,
@@ -24,6 +25,7 @@ declare namespace _exports {
 		WatchMethodOptions,
 		Times,
 		WatchPathsOptions,
+		PendingWrite,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -55,8 +57,13 @@ type WatcherOptions = {
 	 */
 	poll?: (number | boolean) | undefined;
 };
+type AwaitWriteFinishOptions = {
+	stabilityThreshold?: number;
+	pollInterval?: number;
+};
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
+	awaitWriteFinish?: boolean | AwaitWriteFinishOptions;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -106,6 +113,19 @@ type WatchMethodOptions = {
 type Times = Record<string, number>;
 type WatchPathsOptions = {
 	startTime?: number;
+};
+type PendingWrite = {
+	item: string;
+	mtime: number;
+	file: string;
+	type: EventType;
+	kind: ChangeKind;
+	size: number;
+	fileMtime: number;
+	gone: boolean;
+	since: number;
+	writes: number;
+	timer: NodeJS.Timeout | undefined;
 };
 type WatchpackEvents = {
 	/**
@@ -203,6 +223,15 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
+	/** @type {{ stabilityThreshold: number, pollInterval: number } | undefined} */
+	_awaitWriteFinish:
+		| {
+				stabilityThreshold: number;
+				pollInterval: number;
+		  }
+		| undefined;
+	/** @type {Map<string, PendingWrite> | undefined} */
+	_pendingWrites: Map<string, PendingWrite> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -287,10 +316,64 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind what happened to the file or directory
+	 */
+	_reportChange(
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {string} item item
 	 * @param {string} file file
 	 * @param {EventType} type type
 	 */
 	_onRemove(item: string, file: string, type: EventType): void;
+	/**
+	 * With the `awaitWriteFinish` option, holds back an added or changed file
+	 * until its size and mtime stop changing for `stabilityThreshold` ms.
+	 * @param {string} key item and file
+	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind "add" or "change"
+	 */
+	_waitForWriteFinish(
+		key: string,
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {PendingWrite} pending a held back change
+	 */
+	_reportPendingWrite(pending: PendingWrite): void;
+	/**
+	 * @param {string} key item and file
+	 * @param {PendingWrite} pending a held back change
+	 */
+	_dropPendingWrite(key: string, pending: PendingWrite): void;
+	/**
+	 * @param {string} item item
+	 */
+	_dropPendingWritesOf(item: string): void;
+	/**
+	 * Drops the held back changes of items that are not watched anymore.
+	 */
+	_dropUnwatchedWrites(): void;
+	/**
+	 * Records the held back changes at once, so a paused or closed watcher
+	 * still knows them.
+	 */
+	_flushPendingWrites(): void;
 	_scheduleAggregated(): void;
 }
 import globToRegExp = require("./util/globToRegExp");
