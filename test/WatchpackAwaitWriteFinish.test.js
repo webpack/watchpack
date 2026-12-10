@@ -232,12 +232,12 @@ describe("awaitWriteFinish", () => {
 		wp.watch([dir]);
 		await isReady;
 		const events = record(wp);
-		const stat = jest
+		const lstat = jest
 			.spyOn(
 				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
 					/** @type {unknown} */ (gracefulFs)
 				),
-				"stat",
+				"lstat",
 			)
 			.mockImplementationOnce((file, callback) => {
 				const err = /** @type {NodeJS.ErrnoException} */ (new Error("EACCES"));
@@ -247,7 +247,7 @@ describe("awaitWriteFinish", () => {
 
 		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
 		await sleep(50);
-		stat.mockRestore();
+		lstat.mockRestore();
 
 		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
 			`change ${path.join("dir", "a")}`,
@@ -315,6 +315,119 @@ describe("awaitWriteFinish", () => {
 		await sleep(800);
 
 		expect(events).toEqual([]);
+		wp.close();
+	});
+
+	it("keeps zero timing settings", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			awaitWriteFinish: { stabilityThreshold: 0, pollInterval: 0 },
+		});
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+
+		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
+		// well before the default stabilityThreshold of 2000
+		await sleep(300);
+
+		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
+			`change ${path.join("dir", "a")}`,
+		]);
+		wp.close();
+	});
+
+	it("does not report a write that changed while it was checked", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const file = path.join(dir, "a");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+		const fsWithLstat =
+			/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+				/** @type {unknown} */ (gracefulFs)
+			);
+		const realLstat = fsWithLstat.lstat;
+		let lateWrite = 0;
+		const lstat = jest
+			.spyOn(fsWithLstat, "lstat")
+			.mockImplementation((target, callback) => {
+				realLstat(target, (/** @type {unknown[]} */ ...args) => {
+					// written again after the check read it: what it read is outdated
+					const [pending] =
+						/** @type {{ _pendingWrites: Map<string, { since: number }> }} */ (
+							/** @type {unknown} */ (wp)
+						)._pendingWrites.values();
+					// just when the held write would be reported
+					if (
+						lateWrite === 0 &&
+						pending !== undefined &&
+						Date.now() - pending.since >= 400
+					) {
+						fs.appendFileSync(file, "more\n");
+						lateWrite = Date.now();
+						wp._onChange(dir, lateWrite, file, "change", "change");
+					}
+					/** @type {(...args: unknown[]) => void} */ (callback)(...args);
+				});
+			});
+
+		wp._onChange(dir, Date.now(), file, "change", "change");
+		await new Promise((resolve) => {
+			wp.once("change", resolve);
+		});
+		lstat.mockRestore();
+
+		expect(lateWrite).toBeGreaterThan(0);
+		expect(events).toHaveLength(1);
+		expect(events[0].time - lateWrite).toBeGreaterThanOrEqual(350);
+		wp.close();
+	});
+
+	it("reports a dangling symlink that is not followed", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+
+		testHelper.symlinkFile(path.join("dir", "link"), "missing");
+		await sleep(1000);
+
+		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
+			`add ${path.join("dir", "link")}`,
+		]);
+		wp.close();
+	});
+
+	it("reports the time of the newest write it saw", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const file = path.join(dir, "a");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		/** @type {number[]} */
+		const times = [];
+		wp.on("change", (changed, mtime) => times.push(mtime));
+
+		// e.g. a poll noticed an earlier write
+		wp._onChange(dir, 1000, file, "change", "change");
+		await sleep(800);
+
+		expect(times).toEqual([fs.statSync(file).mtimeMs]);
 		wp.close();
 	});
 

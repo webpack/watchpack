@@ -124,6 +124,7 @@ type PendingWrite = {
 	fileMtime: number;
 	gone: boolean;
 	since: number;
+	writes: number;
 	timer: NodeJS.Timeout | undefined;
 };
 type WatchpackEvents = {

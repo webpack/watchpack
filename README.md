@@ -155,12 +155,14 @@ new Watchpack({
 
 ### `awaitWriteFinish`
 
-A large file is written in several parts, and each part can be reported as a change. With `awaitWriteFinish`, an added or changed file is reported once its size and mtime have not changed for `stabilityThreshold` ms (default `2000`). They are checked every `pollInterval` ms (default `100`). `true` uses both defaults.
+A large file is written in several parts, and each part can be reported as a change. With `awaitWriteFinish`, an added or changed file is reported once its size and mtime have not changed for `stabilityThreshold` ms (default `2000`). They are checked every `pollInterval` ms (default `100`). `true` uses both defaults; an option left out takes its default, and `0` is a valid setting.
 
 - The `change` event and the `aggregated` event come that much later.
 - A file removed before it was written completely is not reported at all.
 - Removals and directories are reported right away.
 - `pause()` and `close()` record the files still being waited on at once, so `getAggregated()` has them.
+- The change carries the newest mtime seen while waiting.
+- A symlink is checked itself unless `followSymlinks` is set, so a dangling link is reported too.
 
 It has the same name and options as chokidar's option.
 
