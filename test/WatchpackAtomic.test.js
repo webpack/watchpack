@@ -218,6 +218,26 @@ describe("atomic", () => {
 		wp.close();
 	});
 
+	it("reports the removal of a watched file that a directory replaced", async () => {
+		testHelper.file("a");
+		const file = path.join(fixtures, "a");
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const isReady = ready(wp);
+		wp.watch({ files: [file] });
+		await isReady;
+		const seen = record(wp);
+
+		testHelper.remove("a");
+		await removalHeld(wp);
+		testHelper.dir("a");
+		// well before the held removal would be reported on its own
+		await waitFor(() => seen.changes.length > 0, 2000);
+
+		expect(seen.removes.map((args) => args[0])).toEqual([file]);
+		expect(seen.changes.map((args) => args[3])).toEqual(["add"]);
+		wp.close();
+	});
+
 	it("does not hold the removal of a directory passed in files", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");

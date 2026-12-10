@@ -114,7 +114,6 @@ type WatchPathsOptions = {
 };
 type Stats = import("fs").Stats;
 type HeldRemoval = {
-	item: string;
 	timer: NodeJS.Timeout;
 	report: () => void;
 };
@@ -217,8 +216,8 @@ declare class Watchpack extends EventEmitter<{
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
 	_atomicDelay: number;
-	/** @type {Map<string, HeldRemoval> | undefined} */
-	_heldRemovals: Map<string, HeldRemoval> | undefined;
+	/** @type {Map<string, Map<string, HeldRemoval>> | undefined} held removals by watched item and file */
+	_heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -343,6 +342,13 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	_holdRemoval(item: string, file: string, report: () => void): boolean;
 	/**
+	 * Takes a held removal out, stopping its timer.
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @returns {HeldRemoval | undefined} the held removal, if any
+	 */
+	_takeRemoval(item: string, file: string): HeldRemoval | undefined;
+	/**
 	 * @param {string} item item
 	 * @param {string} file file
 	 * @returns {boolean} true when a removal of the file was held back
@@ -350,9 +356,10 @@ declare class Watchpack extends EventEmitter<{
 	_releaseRemoval(item: string, file: string): boolean;
 	/**
 	 * Reports a held removal now.
-	 * @param {string} key item and file
+	 * @param {string} item item
+	 * @param {string} file file
 	 */
-	_settleRemoval(key: string): void;
+	_settleRemoval(item: string, file: string): void;
 	/**
 	 * Reports now the held removals of a watched item.
 	 * @param {string} item item
