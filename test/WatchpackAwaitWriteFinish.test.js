@@ -63,6 +63,22 @@ const writeSlowly = async (file, parts, pause) => {
 	return last;
 };
 
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves once a change is held back
+ */
+const writeHeld = async (wp) => {
+	const end = Date.now() + 10000;
+	for (;;) {
+		const pending = /** @type {{ _pendingWrites?: Map<string, unknown> }} */ (
+			/** @type {unknown} */ (wp)
+		)._pendingWrites;
+		if (pending !== undefined && pending.size > 0) return;
+		if (Date.now() > end) throw new Error("timed out");
+		await sleep(10);
+	}
+};
+
 const options = {
 	aggregateTimeout: 50,
 	awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 50 },
@@ -154,6 +170,51 @@ describe("awaitWriteFinish", () => {
 		const { changes, removals } = wp.getAggregated();
 		expect([...changes]).toEqual([path.join(fixtures, "dir")]);
 		expect(removals.size).toBe(0);
+		wp.close();
+	});
+
+	it("drops a held change when its watched directory is removed", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+		/** @type {[Set<string>, Set<string>][]} */
+		const seen = [];
+		wp.on("aggregated", (changes, removals) => seen.push([changes, removals]));
+
+		testHelper.file(path.join("dir", "a"));
+		await writeHeld(wp);
+		testHelper.remove("dir");
+		await sleep(1000);
+
+		expect(events.filter(({ kind }) => kind === "add")).toEqual([]);
+		const [changes, removals] = seen[seen.length - 1];
+		expect(changes.has(dir)).toBe(false);
+		expect(removals.has(dir)).toBe(true);
+		wp.close();
+	});
+
+	it("drops a held change of a path that is not watched anymore", async () => {
+		testHelper.dir("dir");
+		testHelper.file("b");
+		const wp = new Watchpack(options);
+		let isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		const events = record(wp);
+
+		testHelper.file(path.join("dir", "a"));
+		await writeHeld(wp);
+		isReady = ready(wp);
+		wp.watch({ files: [path.join(fixtures, "b")] });
+		await isReady;
+		await sleep(800);
+
+		expect(events).toEqual([]);
+		expect(wp.getAggregated().changes.size).toBe(0);
 		wp.close();
 	});
 });

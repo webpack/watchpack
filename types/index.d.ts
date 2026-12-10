@@ -229,8 +229,8 @@ declare class Watchpack extends EventEmitter<{
 				pollInterval: number;
 		  }
 		| undefined;
-	/** @type {Map<string, PendingWrite>} */
-	_pendingWrites: Map<string, PendingWrite>;
+	/** @type {Map<string, PendingWrite> | undefined} */
+	_pendingWrites: Map<string, PendingWrite> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -360,6 +360,14 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {PendingWrite} pending a held back change
 	 */
 	_dropPendingWrite(key: string, pending: PendingWrite): void;
+	/**
+	 * @param {string} item item
+	 */
+	_dropPendingWritesOf(item: string): void;
+	/**
+	 * Drops the held back changes of items that are not watched anymore.
+	 */
+	_dropUnwatchedWrites(): void;
 	/**
 	 * Records the held back changes at once, so a paused or closed watcher
 	 * still knows them.
