@@ -68,6 +68,7 @@ const wp = new Watchpack({
 	poll: undefined,
 	followSymlinks: false,
 	ignored: undefined,
+	persistent: true,
 });
 ```
 
@@ -77,6 +78,7 @@ const wp = new Watchpack({
 | [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                      |
 | [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
 | [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
+| [`persistent`](#persistent)             | `boolean`                                                       | `true`      | Keep the process running while watching.                               |
 
 ### `aggregateTimeout`
 
@@ -149,6 +151,19 @@ new Watchpack({ ignored: ["**/dist", /\.swp$/] });
 new Watchpack({
 	ignored: (filePath) => filePath.includes(`${require("path").sep}cache`),
 });
+```
+
+### `persistent`
+
+- `true` (default): watching keeps the Node.js process running, like a server.
+- `false`: watching does not keep the process running. It exits once nothing else is left to do, without waiting for pending events, like chokidar's `persistent: false`. Use this for a watcher that only runs alongside other work, such as a build that also watches its config.
+
+Other Watchpack instances can watch the same directory: the process keeps running while any of them is persistent. Native watching needs Node.js 14.3 or later for this; on older versions only polling stops keeping the process running.
+
+```js
+const wp = new Watchpack({ persistent: false });
+wp.watch({ directories: ["/project/config"] });
+// the process exits when the rest of the program is done
 ```
 
 ## Watching: `watch()`
