@@ -80,6 +80,19 @@ const writeHeld = async (wp) => {
 	}
 };
 
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "change" event
+ */
+const nextChange = (wp) =>
+	new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error("timed out")), 10000);
+		wp.once("change", () => {
+			clearTimeout(timer);
+			resolve(undefined);
+		});
+	});
+
 const options = {
 	aggregateTimeout: 50,
 	awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 50 },
@@ -330,10 +343,15 @@ describe("awaitWriteFinish", () => {
 		wp.watch([dir]);
 		await isReady;
 		const events = record(wp);
+		expect(
+			/** @type {{ _awaitWriteFinish: unknown }} */ (
+				/** @type {unknown} */ (wp)
+			)._awaitWriteFinish,
+		).toEqual({ stabilityThreshold: 0, pollInterval: 0 });
 
+		const changed = nextChange(wp);
 		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
-		// well before the default stabilityThreshold of 2000
-		await sleep(300);
+		await changed;
 
 		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
 			`change ${path.join("dir", "a")}`,
@@ -401,8 +419,9 @@ describe("awaitWriteFinish", () => {
 		await isReady;
 		const events = record(wp);
 
+		const changed = nextChange(wp);
 		testHelper.symlinkFile(path.join("dir", "link"), "missing");
-		await sleep(1000);
+		await changed;
 
 		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
 			`add ${path.join("dir", "link")}`,
@@ -423,11 +442,58 @@ describe("awaitWriteFinish", () => {
 		const times = [];
 		wp.on("change", (changed, mtime) => times.push(mtime));
 
+		const changed = nextChange(wp);
 		// e.g. a poll noticed an earlier write
 		wp._onChange(dir, 1000, file, "change", "change");
-		await sleep(800);
+		await changed;
 
 		expect(times).toEqual([fs.statSync(file).mtimeMs]);
+		wp.close();
+	});
+
+	it("keeps a held change of a file that came back when paused", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const file = path.join(dir, "a");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const lstat = jest
+			.spyOn(
+				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+					/** @type {unknown} */ (gracefulFs)
+				),
+				"lstat",
+			)
+			.mockImplementationOnce((target, callback) => {
+				const err = /** @type {NodeJS.ErrnoException} */ (new Error("ENOENT"));
+				err.code = "ENOENT";
+				process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
+			});
+		const pendingWrites =
+			/** @type {{ _pendingWrites?: Map<string, { gone: boolean }> }} */ (
+				/** @type {unknown} */ (wp)
+			);
+
+		wp._onChange(dir, Date.now(), file, "change", "change");
+		// the check saw it gone, e.g. while an editor replaced it
+		const end = Date.now() + 10000;
+		while (
+			![...(pendingWrites._pendingWrites || new Map()).values()].some(
+				(pending) => pending.gone,
+			)
+		) {
+			if (Date.now() > end) throw new Error("timed out");
+			await sleep(5);
+		}
+		lstat.mockRestore();
+		// back before its removal was noticed
+		wp._onChange(dir, Date.now(), file, "change", "change");
+		wp.pause();
+
+		expect([...wp.getAggregated().changes]).toEqual([dir]);
 		wp.close();
 	});
 
