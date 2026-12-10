@@ -295,6 +295,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 		startTime?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
+	 * Reports what is known about the target to a watcher that attached with
+	 * start time 0, as the initial scan reports it.
+	 * @param {AnyWatcher} watcher watcher
+	 * @param {string} target the watched path
+	 */
+	reportKnownTo(watcher: AnyWatcher, target: string): void;
+	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
 	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
 	 */
