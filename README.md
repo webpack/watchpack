@@ -221,9 +221,11 @@ wp.watch({ directories: ["src"] });
 
 ### `ignorePermissionErrors`
 
-A file or directory that cannot be read for lack of permission (`EACCES`) is handled as missing. By default, nothing else is reported for it.
+When a scan or a check of a changed entry cannot read a file or directory for lack of permission (`EACCES`), the entry is handled as missing. By default, nothing else is reported for it.
 
-With `ignorePermissionErrors: false`, an `EACCES` error is also emitted as an [`error`](#error) event. Without an `error` listener, it is logged. The entry is still handled as missing.
+With `ignorePermissionErrors: false`, such an `EACCES` error is also emitted as an [`error`](#error) event. Without an `error` listener, it is logged. The entry is still handled as missing. Entries matched by [`ignored`](#ignored) are not reported.
+
+An error of the native watcher itself, e.g. when a watched directory cannot be watched, is reported as an `error` event whatever this option says, as before.
 
 `EPERM` is not reported, because Windows also gives it for a directory that was removed.
 

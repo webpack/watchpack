@@ -132,6 +132,26 @@ describe("ignorePermissionErrors", () => {
 		wp.close();
 	});
 
+	it("does not report an ignored file that cannot be stat'ed", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "private"));
+		denyAccess("lstat", path.join(fixtures, "dir", "private"));
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+			ignored: "**/private",
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
 	it("reports nothing with ignorePermissionErrors: true", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
