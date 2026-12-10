@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const gracefulFs = require("graceful-fs");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
@@ -199,6 +200,7 @@ describe("awaitWriteFinish", () => {
 
 	it("drops a held change of a path that is not watched anymore", async () => {
 		testHelper.dir("dir");
+		testHelper.dir("other");
 		testHelper.file("b");
 		const wp = new Watchpack(options);
 		let isReady = ready(wp);
@@ -209,12 +211,117 @@ describe("awaitWriteFinish", () => {
 		testHelper.file(path.join("dir", "a"));
 		await writeHeld(wp);
 		isReady = ready(wp);
-		wp.watch({ files: [path.join(fixtures, "b")] });
+		wp.watch({
+			files: [path.join(fixtures, "b")],
+			directories: [path.join(fixtures, "other")],
+		});
 		await isReady;
 		await sleep(800);
 
 		expect(events).toEqual([]);
 		expect(wp.getAggregated().changes.size).toBe(0);
 		wp.close();
+	});
+
+	it("reports a held change at once when the file cannot be checked", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+		const stat = jest
+			.spyOn(
+				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+					/** @type {unknown} */ (gracefulFs)
+				),
+				"stat",
+			)
+			.mockImplementationOnce((file, callback) => {
+				const err = /** @type {NodeJS.ErrnoException} */ (new Error("EACCES"));
+				err.code = "EACCES";
+				process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
+			});
+
+		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
+		await sleep(50);
+		stat.mockRestore();
+
+		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
+			`change ${path.join("dir", "a")}`,
+		]);
+		wp.close();
+	});
+
+	it("drops a held change of a file that stays gone", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		// pollInterval defaults to 100
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			awaitWriteFinish: { stabilityThreshold: 200 },
+		});
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+
+		// e.g. its removal event got lost
+		wp._onChange(dir, Date.now(), path.join(dir, "gone"), "change", "add");
+		await sleep(700);
+
+		expect(events).toEqual([]);
+		expect(
+			/** @type {{ _pendingWrites: Map<string, unknown> }} */ (
+				/** @type {unknown} */ (wp)
+			)._pendingWrites.size,
+		).toBe(0);
+		wp.close();
+	});
+
+	it("reports nothing for a file that is added and removed while held", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const file = path.join(dir, "a");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+
+		wp._onChange(dir, Date.now(), file, "rename", "add");
+		wp._onChange(dir, Date.now(), file, "rename", "unlink");
+		await sleep(800);
+
+		expect(events).toEqual([]);
+		wp.close();
+	});
+
+	it("drops a held change when its watched directory is reported removed", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack(options);
+		const isReady = ready(wp);
+		wp.watch([dir]);
+		await isReady;
+		const events = record(wp);
+
+		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
+		wp._onRemove(dir, dir, "change");
+		await sleep(800);
+
+		expect(events).toEqual([]);
+		wp.close();
+	});
+
+	it("closes without held changes", () => {
+		const wp = new Watchpack({ awaitWriteFinish: true });
+		wp.close();
+
+		expect(wp.getAggregated().changes.size).toBe(0);
 	});
 });
