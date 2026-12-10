@@ -117,6 +117,20 @@ describe("Watchpack paths", () => {
 		wp.close();
 	});
 
+	it("keeps the old form with a function that is iterable", () => {
+		const directories = Object.assign(() => {}, {
+			*[Symbol.iterator]() {
+				yield abs("b");
+			},
+		});
+		const wp = new Watchpack({});
+		wp.watch([abs("a")], directories, 1);
+		expect([...wp.fileWatchers.keys()]).toEqual([abs("a")]);
+		expect([...wp.directoryWatchers.keys()]).toEqual([abs("b")]);
+		expect(wp.startTime).toBe(1);
+		wp.close();
+	});
+
 	it("reads a one-shot iterator of paths once", () => {
 		testHelper.dir("dir");
 		testHelper.file("file");
