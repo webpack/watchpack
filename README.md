@@ -189,6 +189,21 @@ wp.on("change", (filePath) => {
 
 The older form `wp.watch(files, directories, startTime)` is still supported.
 
+### Plain paths
+
+```js
+wp.watch(paths, { startTime });
+```
+
+`paths` is one path or a list of them. Each is watched as what it is when `watch()` runs: a directory as `directories`, a file as `files`, and a path that does not exist yet as `missing`. `startTime` is optional, as above.
+
+```js
+wp.watch(["/project/src", "/project/package.json", "/project/.env"]);
+// /project/src          -> a directory: its content is watched
+// /project/package.json -> a file
+// /project/.env         -> missing: reported once it is created
+```
+
 ## Events
 
 ### `change`

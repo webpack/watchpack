@@ -23,6 +23,7 @@ declare namespace _exports {
 		Aggregated,
 		WatchMethodOptions,
 		Times,
+		WatchPathsOptions,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -103,6 +104,9 @@ type WatchMethodOptions = {
 	startTime?: number;
 };
 type Times = Record<string, number>;
+type WatchPathsOptions = {
+	startTime?: number;
+};
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened
@@ -194,6 +198,16 @@ declare class Watchpack extends EventEmitter<{
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
 	_readyEmitted: number;
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	watch(
+		arg1: string | Iterable<string>,
+		arg2?: WatchPathsOptions | undefined,
+	): void;
 	/**
 	 * @overload
 	 * @param {Iterable<string>} arg1 files
