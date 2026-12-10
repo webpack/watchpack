@@ -461,6 +461,62 @@ describe("DirectoryWatcher", () => {
 			});
 		});
 
+		for (const persistent of [true, false]) {
+			it(`keeps the process running while it retries only when persistent is ${persistent}`, (done) => {
+				testHelper.file("a");
+				testHelper.tick(() => {
+					const directoryWatcher = getDirectoryWatcher(fixtures, {
+						persistent,
+					});
+					const a = directoryWatcher.watch(path.join(fixtures, "a"));
+					testHelper.tick(500, () => {
+						const fs = require("graceful-fs");
+
+						const originalLstat = fs.lstat;
+						// eslint-disable-next-line jsdoc/reject-any-type
+						/** @type {any} */ (fs).lstat = (
+							/** @type {string} */ target,
+							/** @type {(err: NodeJS.ErrnoException | null) => void} */ cb,
+						) => {
+							if (target.endsWith(`${path.sep}a`)) {
+								process.nextTick(() => cb(makeEbusy()));
+								return;
+							}
+							originalLstat(target, cb);
+						};
+						/** @type {NodeJS.Timeout[]} */
+						const timers = [];
+						const originalSetTimeout = global.setTimeout;
+						const spy = jest
+							.spyOn(global, "setTimeout")
+							.mockImplementation(
+								(
+									/** @type {() => void} */ callback,
+									/** @type {number=} */ delay,
+								) => {
+									const timer = originalSetTimeout(callback, delay);
+									if (delay === 100) timers.push(timer);
+									return timer;
+								},
+							);
+
+						directoryWatcher.onWatchEvent("change", "a");
+						testHelper.tick(200, () => {
+							spy.mockRestore();
+							// eslint-disable-next-line jsdoc/reject-any-type
+							/** @type {any} */ (fs).lstat = originalLstat;
+							a.close();
+							expect(timers.length).toBeGreaterThan(0);
+							expect(timers.map((timer) => timer.hasRef())).toEqual(
+								timers.map(() => persistent),
+							);
+							done();
+						});
+					});
+				});
+			});
+		}
+
 		it("falls back to the async retry when the scan's lstatSync returns EBUSY", (done) => {
 			testHelper.file("a");
 			testHelper.tick(() => {
