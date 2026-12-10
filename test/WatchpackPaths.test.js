@@ -161,6 +161,68 @@ describe("Watchpack paths", () => {
 		expect(changes).toEqual([path.join("two", "b")]);
 	});
 
+	it("keeps the paths of a one-shot iterator for add()", () => {
+		const wp = new Watchpack({});
+		/**
+		 * @returns {Generator<string>} files
+		 */
+		function* files() {
+			yield abs("a");
+		}
+		wp.watch({ files: files() });
+		wp.add(abs("b"));
+		expect([...wp.fileWatchers.keys()].sort()).toEqual(
+			[abs("a"), abs("b")].sort(),
+		);
+		wp.close();
+	});
+
+	it("watches a missing path as a directory once it appears while paused", async () => {
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		wp.watch([abs("later")]);
+		await ready(wp);
+		wp.pause();
+		testHelper.dir("later");
+		await waitFor(() => wp.directoryWatchers.has(abs("later")));
+		expect(wp.directoryWatchers.has(abs("later"))).toBe(true);
+		wp.getAggregated();
+		testHelper.file(path.join("later", "a"));
+		await waitFor(() => wp.aggregatedChanges.size > 0);
+		const { changes } = wp.getAggregated();
+		wp.close();
+		expect([...changes]).toEqual([abs("later")]);
+	});
+
+	it("waits for a path that becomes a directory during the scan before ready", async () => {
+		testHelper.dir("p");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		wp.watch([abs(path.join("p", "later"))]);
+		// before the scan of "p" runs
+		testHelper.dir(path.join("p", "later"));
+		testHelper.file(path.join("p", "later", "a"));
+		await ready(wp);
+		const entries = wp.getTimeInfoEntries();
+		wp.close();
+		expect(wp.directoryWatchers.size).toBe(0);
+		expect(entries.get(abs(path.join("p", "later", "a")))).toBeTruthy();
+	});
+
+	it("reports the files of a missing path that appears as a full directory", async () => {
+		testHelper.dir("outside");
+		testHelper.file(path.join("outside", "a"));
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		wp.watch([abs("later")]);
+		await ready(wp);
+		testHelper.rename("outside", "later");
+		await waitFor(() => changes.includes(path.join("later", "a")));
+		wp.close();
+		expect(changes).toContain(path.join("later", "a"));
+	});
+
 	it("keeps the old forms of watch()", () => {
 		const wp = new Watchpack({});
 		wp.watch([abs("a")], [abs("b")], 1);

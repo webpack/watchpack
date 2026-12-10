@@ -284,10 +284,15 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * Watches a path given as a plain path as what it is now, e.g. a directory
-	 * that was missing before.
+	 * that was missing before. Also while paused, as changes are collected then.
 	 * @param {string} item path
 	 */
 	_recheckPath(item: string): void;
+	/**
+	 * @param {Iterable<string>} paths plain paths to check
+	 * @returns {boolean} true when one changed its kind and is watched anew
+	 */
+	_promoteChanged(paths: Iterable<string>): boolean;
 	/**
 	 * @param {Iterable<string>} files files
 	 * @param {Iterable<string>} directories directories
