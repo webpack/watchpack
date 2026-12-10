@@ -242,4 +242,43 @@ describe("depth", () => {
 		wp1.close();
 		wp2.close();
 	});
+
+	it("catches up on attach with only a removal", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "sub", "b"));
+		const options = { aggregateTimeout: 50, depth: 0 };
+		const wp1 = new Watchpack(options);
+		const isReady = ready(wp1);
+		wp1.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+
+		const startTime = Date.now();
+		testHelper.remove(path.join("dir", "a"));
+		const directoryWatcher = /** @type {{ files: Map<string, unknown> }} */ (
+			wp1.watcherManager.directoryWatchers.get(path.join(fixtures, "dir"))
+		);
+		const end = Date.now() + 10000;
+		while (directoryWatcher.files.has(path.join(fixtures, "dir", "a"))) {
+			if (Date.now() > end) throw new Error("timed out");
+			await new Promise((resolve) => {
+				setTimeout(resolve, 10);
+			});
+		}
+		const wp2 = new Watchpack(options);
+		const events = record(wp2);
+		const isReady2 = ready(wp2);
+		wp2.watch({ directories: [path.join(fixtures, "dir")], startTime });
+		await isReady2;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events).toEqual(["change dir"]);
+		wp1.close();
+		wp2.close();
+	});
 });
