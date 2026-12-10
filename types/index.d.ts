@@ -24,6 +24,7 @@ declare namespace _exports {
 		WatchMethodOptions,
 		Times,
 		WatchPathsOptions,
+		Stats,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -109,6 +110,7 @@ type Times = Record<string, number>;
 type WatchPathsOptions = {
 	startTime?: number;
 };
+type Stats = import("fs").Stats;
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
@@ -118,7 +120,7 @@ type WatchpackEvents = {
 		mtime: number,
 		type: EventType,
 		kind: ChangeKind,
-		stats?: import("fs").Stats,
+		stats?: Stats,
 	) => void;
 	/**
 	 * remove event
@@ -144,7 +146,7 @@ type WatchpackExports = typeof Watchpack & {
 };
 /**
  * @typedef {object} WatchpackEvents
- * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind, stats?: import("fs").Stats) => void} change change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
+ * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind, stats?: Stats) => void} change change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
  * @property {(file: string, type: EventType) => void} remove remove event
  * @property {(changes: Changes, removals: Removals) => void} aggregated aggregated event
  * @property {() => void} ready ready event, once the initial scans of a `watch()` call are done
@@ -162,7 +164,7 @@ declare class Watchpack extends EventEmitter<{
 		mtime: number,
 		type: EventType,
 		kind: import("./DirectoryWatcher").ChangeKind,
-		stats?: fs.Stats | undefined,
+		stats?: import("fs").Stats | undefined,
 	];
 	/**
 	 * remove event
@@ -298,7 +300,6 @@ declare class Watchpack extends EventEmitter<{
 	_scheduleAggregated(): void;
 }
 import globToRegExp = require("./util/globToRegExp");
-import fs = require("graceful-fs");
 import { EventEmitter } from "events";
 declare class WatchpackFileWatcher {
 	/**
