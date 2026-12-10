@@ -50,6 +50,30 @@ const changeOf = (wp, file) =>
 		wp.on("change", listener);
 	});
 
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @param {string} directory directory relative to the fixtures
+ * @param {string} name name of a file in it
+ * @param {number} since time
+ * @returns {Promise<void>} resolves once the directory watcher saw the file change since that time
+ */
+const noticed = async (wp, directory, name, since) => {
+	const directoryWatcher =
+		/** @type {{ files: Map<string, { safeTime: number }> }} */ (
+			wp.watcherManager.directoryWatchers.get(path.join(fixtures, directory))
+		);
+	const file = path.join(fixtures, directory, name);
+	const end = Date.now() + 10000;
+	for (;;) {
+		const entry = directoryWatcher.files.get(file);
+		if (entry !== undefined && entry.safeTime >= since) return;
+		if (Date.now() > end) throw new Error("timed out");
+		await new Promise((resolve) => {
+			setTimeout(resolve, 10);
+		});
+	}
+};
+
 describe("depth", () => {
 	beforeEach((done) => {
 		testHelper.before(done);
@@ -132,5 +156,49 @@ describe("depth", () => {
 			].sort(),
 		);
 		wp.close();
+	});
+
+	it("only catches up on attach with changes shallow enough", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "sub", "b"));
+		// the same options object shares the directory watchers
+		const options = { aggregateTimeout: 50, depth: 0 };
+		const wp1 = new Watchpack(options);
+		const isReady = ready(wp1);
+		wp1.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+
+		const startTime = Date.now();
+		testHelper.file(path.join("dir", "sub", "b"));
+		await noticed(wp1, path.join("dir", "sub"), "b", startTime);
+		const wp2 = new Watchpack(options);
+		let events = record(wp2);
+		let isReady2 = ready(wp2);
+		wp2.watch({ directories: [path.join(fixtures, "dir")], startTime });
+		await isReady2;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events).toEqual([]);
+		wp2.close();
+
+		testHelper.file(path.join("dir", "a"));
+		await noticed(wp1, "dir", "a", startTime);
+		const wp3 = new Watchpack(options);
+		events = record(wp3);
+		isReady2 = ready(wp3);
+		wp3.watch({ directories: [path.join(fixtures, "dir")], startTime });
+		await isReady2;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events).toEqual(["change dir"]);
+		wp1.close();
+		wp3.close();
 	});
 });
