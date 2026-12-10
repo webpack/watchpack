@@ -161,6 +161,23 @@ describe("cwd", () => {
 		wp.close();
 	});
 
+	it("reports a path with redundant separators relative to it", async () => {
+		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		/** @type {string[]} */
+		const removed = [];
+		wp.on("remove", (item) => removed.push(item));
+		const isReady = ready(wp);
+		// missing, so reported removed as it was given
+		wp.watch({ files: [`${fixtures}${path.sep}${path.sep}missing`] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 100);
+		});
+
+		expect(removed).toEqual(["missing"]);
+		wp.close();
+	});
+
 	it("reports the aggregated changes relative to it when paused", async () => {
 		testHelper.dir("dir");
 		const wp = new Watchpack({ aggregateTimeout: 1000, cwd: fixtures });
