@@ -351,6 +351,12 @@ declare class Watchpack extends EventEmitter<{
 	/**
 	 * @param {string} item item
 	 * @param {string} file file
+	 * @returns {boolean} true when a removal of the file is held back
+	 */
+	_isRemovalHeld(item: string, file: string): boolean;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
 	 * @returns {boolean} true when a removal of the file was held back
 	 */
 	_releaseRemoval(item: string, file: string): boolean;

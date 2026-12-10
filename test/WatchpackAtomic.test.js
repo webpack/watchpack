@@ -1,11 +1,22 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
+
+let symlinksSupported = false;
+try {
+	const probe = path.join(__dirname, "symlink-probe-atomic");
+	fs.symlinkSync(__filename, probe, "file");
+	fs.unlinkSync(probe);
+	symlinksSupported = true;
+} catch (_err) {
+	// no symlinks here
+}
 
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
@@ -329,4 +340,70 @@ describe("atomic", () => {
 		expect(wp.getAggregated().removals.size).toBe(0);
 		wp.close();
 	});
+
+	if (symlinksSupported) {
+		/**
+		 * Points `link` at `target` in one step, as an atomic write does.
+		 * @param {string} target the new target, relative to the fixtures
+		 */
+		const retarget = (target) => {
+			const temp = path.join(fixtures, "link.tmp");
+			fs.symlinkSync(path.join(fixtures, target), temp, "file");
+			fs.renameSync(temp, path.join(fixtures, "link"));
+		};
+
+		it("does not report the removal of a followed symlink pointed at an existing file", async () => {
+			testHelper.file("a");
+			testHelper.file("b");
+			testHelper.symlinkFile("link", "a");
+			const link = path.join(fixtures, "link");
+			const wp = new Watchpack({
+				aggregateTimeout: 50,
+				atomic: 1000,
+				followSymlinks: true,
+			});
+			const isReady = ready(wp);
+			wp.watch({ files: [link] });
+			await isReady;
+			const seen = record(wp);
+
+			testHelper.remove("a");
+			await removalHeld(wp);
+			retarget("b");
+			await waitFor(() => seen.changes.length > 0, 2000);
+			// past the delay the removal would have been reported at
+			await sleep(1500);
+
+			expect(seen.removes).toEqual([]);
+			expect(seen.changes.map((args) => args[0])).toEqual([link]);
+			wp.close();
+		});
+
+		it("reports the removal of a followed symlink first when it still leads nowhere", async () => {
+			testHelper.file("a");
+			testHelper.symlinkFile("link", "a");
+			const link = path.join(fixtures, "link");
+			const wp = new Watchpack({
+				aggregateTimeout: 50,
+				atomic: 3000,
+				followSymlinks: true,
+			});
+			const isReady = ready(wp);
+			wp.watch({ files: [link] });
+			await isReady;
+			/** @type {string[]} */
+			const order = [];
+			wp.on("change", () => order.push("change"));
+			wp.on("remove", () => order.push("remove"));
+
+			testHelper.remove("a");
+			await removalHeld(wp);
+			retarget("missing");
+			// well before the held removal would be reported on its own
+			await waitFor(() => order.includes("change"), 2000);
+
+			expect(order).toEqual(["remove", "change"]);
+			wp.close();
+		});
+	}
 });
