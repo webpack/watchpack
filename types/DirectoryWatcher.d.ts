@@ -1,5 +1,4 @@
 export = DirectoryWatcher;
-/** @typedef {Set<string>} InitialScanRemoved */
 /**
  * @typedef {object} SymlinkScope
  * @property {Map<string, string>} owners the link that follows each real path
@@ -295,12 +294,14 @@ declare class DirectoryWatcher extends EventEmitter<{
 		startTime?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
-	 * Reports what is known about the target to a watcher that attached with
-	 * start time 0, as the initial scan reports it.
-	 * @param {AnyWatcher} watcher watcher
+	 * What is known about the target, as the initial scan reports it to a
+	 * watcher that attached with start time 0.
 	 * @param {string} target the watched path
+	 * @returns {[string | undefined, number, "add" | "add-dir"][]} the path (none for the target itself), mtime and kind of each known entry
 	 */
-	reportKnownTo(watcher: AnyWatcher, target: string): void;
+	collectKnown(
+		target: string,
+	): [string | undefined, number, "add" | "add-dir"][];
 	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
 	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories

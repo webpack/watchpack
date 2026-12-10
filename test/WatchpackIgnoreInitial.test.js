@@ -240,4 +240,53 @@ describe("ignoreInitial", () => {
 		});
 		expect(kinds).toEqual(["add"]);
 	});
+
+	it("reports what a scan found before a watcher attached during it", async () => {
+		testHelper.dir("dir");
+		for (const name of ["a", "b", "c", "d"]) {
+			testHelper.file(path.join("dir", name));
+		}
+		// the same options object shares the directory watcher and its scan
+		const options = { aggregateTimeout: 50, ignoreInitial: false };
+		const wp1 = new Watchpack(options);
+		const wp2 = new Watchpack(options);
+		const events = record(wp2);
+		const isReady = ready(wp2);
+		wp1.once("change", () => {
+			wp2.watch([path.join(fixtures, "dir")]);
+		});
+		wp1.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events.sort()).toEqual(
+			["a", "b", "c", "d"].map((name) => `add ${path.join("dir", name)}`),
+		);
+		wp1.close();
+		wp2.close();
+	});
+
+	it("reports a known file watched in other casing where names ignore case", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		let isReady = ready(wp);
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await isReady;
+		const directoryWatcher = /** @type {{ caseInsensitive?: boolean }} */ (
+			wp.watcherManager.directoryWatchers.get(path.join(fixtures, "dir"))
+		);
+		// as learned on a case-insensitive file system
+		directoryWatcher.caseInsensitive = true;
+		const events = record(wp);
+		isReady = ready(wp);
+		wp.watch({
+			files: [path.join(fixtures, "dir", "A")],
+			directories: [path.join(fixtures, "dir")],
+		});
+		await isReady;
+		expect(events).toContain(`add ${path.join("dir", "A")}`);
+		wp.close();
+	});
 });
