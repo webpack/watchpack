@@ -178,7 +178,7 @@ describe("cwd", () => {
 		wp.close();
 	});
 
-	it("keeps a UNC root when reporting a path with '..' relative to it", () => {
+	it("keeps a UNC root and ignores drive letter case when reporting a path with '..' relative to it", () => {
 		/** @type {typeof Watchpack | undefined} */
 		let Win32Watchpack;
 		jest.isolateModules(() => {
@@ -199,6 +199,13 @@ describe("cwd", () => {
 			"child\\..\\missing",
 		);
 		expect(relative("C:/project/src/a")).toBe("C:\\project\\src\\a");
+		const onDrive = new Win32Watchpack({ cwd: "C:\\project" });
+		expect(
+			/** @type {{ _relative: (file: string) => string }} */ (
+				/** @type {unknown} */ (onDrive)
+			)._relative("c:\\project\\child\\..\\missing"),
+		).toBe("child\\..\\missing");
+		onDrive.close();
 		wp.close();
 	});
 
