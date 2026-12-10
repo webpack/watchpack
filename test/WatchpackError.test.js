@@ -202,4 +202,35 @@ describe("Watchpack error event", () => {
 		expect(errors).toEqual([err]);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
+
+	it("does not emit to an instance that a listener creates during delivery", async () => {
+		testHelper.dir("dir");
+		const dir = path.join(fixtures, "dir");
+		const options = { aggregateTimeout: 50 };
+		const first = new Watchpack(options);
+		const other = new Watchpack(options);
+		/** @type {InstanceType<typeof Watchpack>[]} */
+		const created = [];
+		/** @type {unknown[]} */
+		const errors = [];
+		first.on("error", (err) => {
+			errors.push(err);
+			const replacement = new Watchpack(options);
+			replacement.on("error", (err2) => errors.push(err2));
+			replacement.watch([dir]);
+			created.push(replacement);
+		});
+		other.on("error", (err) => errors.push(err));
+		const bothReady = Promise.all([ready(first), ready(other)]);
+		first.watch([dir]);
+		other.watch([dir]);
+		await bothReady;
+		const err = new Error("shared failed");
+		directoryWatcherOf(first, dir).onStatsError(err);
+		expect(errors).toEqual([err, err]);
+		expect(created).toHaveLength(1);
+		first.close();
+		other.close();
+		for (const wp of created) wp.close();
+	});
 });
