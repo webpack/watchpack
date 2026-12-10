@@ -1,6 +1,9 @@
 export function batch(fn: () => void): void;
 export function getNumberOfWatchers(): number;
-export function watch(filePath: string): Watcher;
+export function watch(
+	filePath: string,
+	persistent?: boolean | undefined,
+): Watcher;
 export type FSWatcher = import("fs").FSWatcher;
 export type EventType = import("./index").EventType;
 export type WatcherSet = Set<Watcher>;
@@ -44,7 +47,11 @@ export class Watcher extends EventEmitter<{
 	 */
 	rescan: [];
 }> {
-	constructor();
+	/**
+	 * @param {boolean=} persistent false when the watcher must not keep the process running
+	 */
+	constructor(persistent?: boolean | undefined);
+	persistent: boolean;
 	close(): void;
 }
 /**

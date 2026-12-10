@@ -54,6 +54,10 @@ type WatcherOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent?: boolean | undefined;
 };
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
@@ -71,6 +75,10 @@ type NormalizedWatchOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent: boolean;
 };
 type EventType =
 	| `scan (${string})`

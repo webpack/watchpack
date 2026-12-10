@@ -15,6 +15,7 @@ export = DirectoryWatcher;
  * @property {boolean=} followSymlinks true when need to resolve symlinks and watch symlink and real file, otherwise false
  * @property {IgnoredFunction=} ignored ignore some files from watching (glob pattern or regexp)
  * @property {number | boolean=} poll true when need to enable polling mode for watching, otherwise false
+ * @property {boolean=} persistent false when watching must not keep the process running, otherwise true
  */
 /**
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
@@ -67,6 +68,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_pendingReady: undefined | Set<() => void>;
 	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
+	persistent: boolean;
 	nestedWatching: boolean;
 	/** @type {number | false} */
 	polledWatching: number | false;
@@ -588,4 +590,8 @@ type DirectoryWatcherOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent?: boolean | undefined;
 };

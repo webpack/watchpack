@@ -1,0 +1,152 @@
+"use strict";
+
+const { spawn } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+const POLLING = Boolean(process.env.WATCHPACK_POLLING);
+
+// `fs.watch` handles can only stop keeping the process running from Node.js 14.3
+const canUnref = (() => {
+	const handle = fs.watch(__dirname);
+	const result = typeof handle.unref === "function";
+	handle.close();
+	return result;
+})();
+
+// Watches the directory with one Watchpack per entry of `persistent`, writes a
+// file once all are ready, says "ready" once all reported it, which leaves an
+// aggregated event pending for 5 s, and closes the first one after
+// `closeFirstAfter` ms
+const child = `
+const fs = require("fs");
+const path = require("path");
+const Watchpack = require(process.argv[1]);
+const dir = process.argv[2];
+const persistent = JSON.parse(process.argv[3]);
+const closeFirstAfter = Number(process.argv[4]);
+let pending = persistent.length;
+let changing = persistent.length;
+// keeps the process running until the change was reported
+const keepRunning = setTimeout(() => {}, 15000);
+const wps = persistent.map((p) => {
+	const wp = new Watchpack({ aggregateTimeout: 5000, persistent: p });
+	wp.once("change", () => {
+		if (--changing > 0) return;
+		// the aggregated event is scheduled right after this listener
+		clearTimeout(keepRunning);
+		process.stdout.write("ready\\n");
+		if (closeFirstAfter >= 0) setTimeout(() => wps[0].close(), closeFirstAfter);
+	});
+	wp.once("ready", () => {
+		if (--pending > 0) return;
+		fs.writeFileSync(path.join(dir, "b"), "b");
+	});
+	wp.watch({ directories: [dir] });
+	return wp;
+});
+`;
+
+/**
+ * @param {boolean[]} persistent persistent option of each Watchpack
+ * @param {number} closeFirstAfter ms after ready to close the first one, -1 never
+ * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and then exited normally within 2 s, well before its aggregated event; rejects when it failed
+ */
+const run = (persistent, closeFirstAfter = -1) =>
+	new Promise((resolve, reject) => {
+		const proc = spawn(
+			process.execPath,
+			[
+				"-e",
+				child,
+				path.join(__dirname, "../lib"),
+				path.join(fixtures, "dir"),
+				JSON.stringify(persistent),
+				String(closeFirstAfter),
+			],
+			{ stdio: ["ignore", "pipe", "inherit"] },
+		);
+		let ready = false;
+		let killed = false;
+		/** @type {NodeJS.Timeout | undefined} */
+		let timer;
+		proc.stdout.on("data", (data) => {
+			if (ready || !String(data).includes("ready")) return;
+			ready = true;
+			timer = setTimeout(
+				() => {
+					killed = true;
+					proc.kill();
+					resolve({ ready, exited: false });
+				},
+				2000 + Math.max(closeFirstAfter, 0),
+			);
+		});
+		proc.on("error", reject);
+		proc.on("exit", (code, signal) => {
+			if (killed) return;
+			if (timer) clearTimeout(timer);
+			if (code !== 0 || signal !== null) {
+				reject(new Error(`child failed: code ${code}, signal ${signal}`));
+				return;
+			}
+			resolve({ ready, exited: true });
+		});
+	});
+
+describe("persistent option", () => {
+	it("is true unless set to false", () => {
+		const options = [{}, { persistent: true }, { persistent: false }];
+		const wps = options.map((option) => new Watchpack(option));
+		expect(wps.map((wp) => wp.watcherOptions.persistent)).toEqual([
+			true,
+			true,
+			false,
+		]);
+		for (const wp of wps) wp.close();
+	});
+});
+
+describe("persistent option in a child process", () => {
+	// before Node.js 14.3 only polling can stop keeping the process running
+	if (!canUnref && !POLLING) return;
+
+	beforeEach((done) => {
+		testHelper.before(() => {
+			testHelper.dir("dir");
+			testHelper.file("dir/a");
+			testHelper.tick(done);
+		});
+	});
+
+	afterEach((done) => {
+		testHelper.after(done);
+	});
+
+	it("keeps the process running by default", async () => {
+		expect(await run([true])).toEqual({ ready: true, exited: false });
+	});
+
+	it("lets the process exit with persistent: false, even with a pending aggregated event", async () => {
+		expect(await run([false])).toEqual({ ready: true, exited: true });
+	});
+
+	it("keeps the process running while another watcher of the same directory is persistent", async () => {
+		expect(await run([false, true])).toEqual({ ready: true, exited: false });
+	});
+
+	it("lets the process exit once the persistent watcher of the same directory is closed", async () => {
+		expect(await run([true, false], 200)).toEqual({
+			ready: true,
+			exited: true,
+		});
+	});
+});
