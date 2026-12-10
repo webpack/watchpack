@@ -1,11 +1,21 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
+
+let symlinksSupported = false;
+try {
+	fs.symlinkSync("helpers", fixtures, "dir");
+	fs.unlinkSync(fixtures);
+	symlinksSupported = true;
+} catch (_err) {
+	// symlinks not supported in this environment
+}
 
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
@@ -113,6 +123,41 @@ describe("cwd", () => {
 		expect([...wp.fileWatchers.keys()].sort()).toEqual(
 			[file, path.join(fixtures, "b")].sort(),
 		);
+		wp.close();
+	});
+
+	it('reports a path with ".." after a symlink by the file it watches', async () => {
+		// skipped where symlinks cannot be made
+		if (!symlinksSupported) return;
+		testHelper.dir("project");
+		testHelper.dir("elsewhere");
+		testHelper.dir(path.join("elsewhere", "child"));
+		testHelper.file(path.join("elsewhere", "a"));
+		testHelper.symlinkDir(
+			path.join("project", "link"),
+			path.join(fixtures, "elsewhere", "child"),
+		);
+		const project = path.join(fixtures, "project");
+		// "link/.." is "elsewhere", not "project": "a" would name another file
+		const reported = ["link", "..", "a"].join(path.sep);
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			cwd: project,
+			followSymlinks: true,
+		});
+		const isReady = ready(wp);
+		wp.watch({ files: [`${project}${path.sep}${reported}`] });
+		await isReady;
+
+		/** @type {string[]} */
+		const changed = [];
+		wp.on("change", (item) => changed.push(item));
+		const done = aggregated(wp);
+		testHelper.file(path.join("elsewhere", "a"));
+		const [changes] = await done;
+
+		expect(changed).toEqual([reported]);
+		expect([...changes]).toEqual([reported]);
 		wp.close();
 	});
 
