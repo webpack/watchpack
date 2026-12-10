@@ -23,7 +23,9 @@ const canUnref = (() => {
 })();
 
 // Watches the directory with one Watchpack per entry of `persistent`, writes a
-// file once all are ready, and closes the first one after `closeFirstAfter` ms
+// file once all are ready, says "ready" once all reported it, which leaves an
+// aggregated event pending for 5 s, and closes the first one after
+// `closeFirstAfter` ms
 const child = `
 const fs = require("fs");
 const path = require("path");
@@ -32,13 +34,21 @@ const dir = process.argv[2];
 const persistent = JSON.parse(process.argv[3]);
 const closeFirstAfter = Number(process.argv[4]);
 let pending = persistent.length;
+let changing = persistent.length;
+// keeps the process running until the change was reported
+const keepRunning = setTimeout(() => {}, 15000);
 const wps = persistent.map((p) => {
-	const wp = new Watchpack({ aggregateTimeout: 1000, persistent: p });
+	const wp = new Watchpack({ aggregateTimeout: 5000, persistent: p });
+	wp.once("change", () => {
+		if (--changing > 0) return;
+		// the aggregated event is scheduled right after this listener
+		clearTimeout(keepRunning);
+		process.stdout.write("ready\\n");
+		if (closeFirstAfter >= 0) setTimeout(() => wps[0].close(), closeFirstAfter);
+	});
 	wp.once("ready", () => {
 		if (--pending > 0) return;
 		fs.writeFileSync(path.join(dir, "b"), "b");
-		process.stdout.write("ready\\n");
-		if (closeFirstAfter >= 0) setTimeout(() => wps[0].close(), closeFirstAfter);
 	});
 	wp.watch({ directories: [dir] });
 	return wp;
@@ -48,7 +58,7 @@ const wps = persistent.map((p) => {
 /**
  * @param {boolean[]} persistent persistent option of each Watchpack
  * @param {number} closeFirstAfter ms after ready to close the first one, -1 never
- * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and exited within 1.5 s after
+ * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and then exited normally within 2 s, well before its aggregated event; rejects when it failed
  */
 const run = (persistent, closeFirstAfter = -1) =>
 	new Promise((resolve, reject) => {
@@ -65,6 +75,7 @@ const run = (persistent, closeFirstAfter = -1) =>
 			{ stdio: ["ignore", "pipe", "inherit"] },
 		);
 		let ready = false;
+		let killed = false;
 		/** @type {NodeJS.Timeout | undefined} */
 		let timer;
 		proc.stdout.on("data", (data) => {
@@ -72,15 +83,21 @@ const run = (persistent, closeFirstAfter = -1) =>
 			ready = true;
 			timer = setTimeout(
 				() => {
+					killed = true;
 					proc.kill();
 					resolve({ ready, exited: false });
 				},
-				1500 + Math.max(closeFirstAfter, 0),
+				2000 + Math.max(closeFirstAfter, 0),
 			);
 		});
 		proc.on("error", reject);
-		proc.on("exit", () => {
+		proc.on("exit", (code, signal) => {
+			if (killed) return;
 			if (timer) clearTimeout(timer);
+			if (code !== 0 || signal !== null) {
+				reject(new Error(`child failed: code ${code}, signal ${signal}`));
+				return;
+			}
 			resolve({ ready, exited: true });
 		});
 	});
