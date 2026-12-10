@@ -178,6 +178,30 @@ describe("cwd", () => {
 		wp.close();
 	});
 
+	it("keeps a UNC root when reporting a path with '..' relative to it", () => {
+		/** @type {typeof Watchpack | undefined} */
+		let Win32Watchpack;
+		jest.isolateModules(() => {
+			jest.doMock("path", () => jest.requireActual("path").win32);
+			Win32Watchpack = require("../lib");
+		});
+		if (Win32Watchpack === undefined) throw new Error("not loaded");
+		jest.dontMock("path");
+		const wp = new Win32Watchpack({ cwd: "\\\\server\\share\\project" });
+		const relative = /** @type {{ _relative: (file: string) => string }} */ (
+			/** @type {unknown} */ (wp)
+		)._relative.bind(wp);
+
+		expect(relative("\\\\server\\share\\project\\child\\..\\missing")).toBe(
+			"child\\..\\missing",
+		);
+		expect(relative("//server/share/project/child/../missing")).toBe(
+			"child\\..\\missing",
+		);
+		expect(relative("C:/project/src/a")).toBe("C:\\project\\src\\a");
+		wp.close();
+	});
+
 	it("reports the aggregated changes relative to it when paused", async () => {
 		testHelper.dir("dir");
 		const wp = new Watchpack({ aggregateTimeout: 1000, cwd: fixtures });
