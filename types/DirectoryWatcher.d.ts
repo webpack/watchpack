@@ -546,13 +546,14 @@ type FileWatcherEvents = {
 	 */
 	"initial-missing": (type: EventType) => void;
 	/**
-	 * change event, `kind` is "add" when the file appeared
+	 * change event, `kind` is "add" when the file appeared, `isDirectory` is true when a directory appeared
 	 */
 	change: (
 		mtime: number,
 		type: EventType,
 		initial: boolean,
 		kind: FileChangeKind,
+		isDirectory?: boolean,
 	) => void;
 	/**
 	 * remove event, `isFile` is true when a file was removed and false for a directory

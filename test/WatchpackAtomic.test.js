@@ -267,6 +267,31 @@ describe("atomic", () => {
 		wp.close();
 	});
 
+	it("reports the removal when the add names a directory under other casing", async () => {
+		testHelper.file("a");
+		const file = path.join(fixtures, "a");
+		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const isReady = ready(wp);
+		wp.watch({ files: [file] });
+		await isReady;
+		const seen = record(wp);
+
+		testHelper.remove("a");
+		await removalHeld(wp);
+		// on a case-insensitive file system a directory created as "A" reaches
+		// the watcher of "a" too, but `directories` only holds "A"
+		const { watcher } =
+			/** @type {{ watcher: import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents> }} */ (
+				wp.fileWatchers.get(file)
+			);
+		watcher.emit("change", Date.now(), "rename", false, "add", true);
+		await waitFor(() => seen.changes.length > 0, 2000);
+
+		expect(seen.removes.map((args) => args[0])).toEqual([file]);
+		expect(seen.changes.map((args) => args[3])).toEqual(["add"]);
+		wp.close();
+	});
+
 	it("does not hold the removal of a directory passed in files", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
