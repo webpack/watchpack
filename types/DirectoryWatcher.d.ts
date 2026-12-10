@@ -330,12 +330,18 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * With `ignorePermissionErrors: false`, reports an error for an entry that
 	 * cannot be read for lack of permission. The entry is handled as missing
 	 * all the same. EPERM is not reported: Windows also gives it for a
-	 * directory that was removed.
+	 * directory that was removed. An ignored entry is not watched, so its
+	 * errors are not reported.
 	 * @param {NodeJS.ErrnoException} err error
 	 * @param {string} label label
+	 * @param {string} itemPath the entry that cannot be read
 	 * @returns {boolean} true when a listener closed this watcher
 	 */
-	reportPermissionError(err: NodeJS.ErrnoException, label: string): boolean;
+	reportPermissionError(
+		err: NodeJS.ErrnoException,
+		label: string,
+		itemPath: string,
+	): boolean;
 	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error
 	 */

@@ -152,6 +152,27 @@ describe("ignorePermissionErrors", () => {
 		wp.close();
 	});
 
+	it("does not report an ignored directory that cannot be read", async () => {
+		testHelper.dir("private");
+		testHelper.file(path.join("private", "a"));
+		denyAccess("readdir", path.join(fixtures, "private"));
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+			// the directory, not what is in it
+			ignored: /private$/,
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		// a file passed explicitly is watched, even in an ignored directory
+		wp.watch({ files: [path.join(fixtures, "private", "a")] });
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
 	it("reports nothing with ignorePermissionErrors: true", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
