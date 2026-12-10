@@ -14,6 +14,7 @@ export = DirectoryWatcher;
  * @property {boolean=} followSymlinks true when need to resolve symlinks and watch symlink and real file, otherwise false
  * @property {IgnoredFunction=} ignored ignore some files from watching (glob pattern or regexp)
  * @property {number | boolean=} poll true when need to enable polling mode for watching, otherwise false
+ * @property {boolean=} ignorePermissionErrors false to report errors for entries that cannot be read for lack of permission
  */
 /**
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
@@ -45,6 +46,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	);
 	watcherManager: import("./getWatcherManager").WatcherManager;
 	options: DirectoryWatcherOptions;
+	reportPermissionErrors: boolean;
 	path: string;
 	/** @type {Map<string, Entry>} */
 	files: Map<string, Entry>;
@@ -324,6 +326,16 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {unknown} err watcher limit error
 	 */
 	pollAfterWatcherLimit(err: unknown): void;
+	/**
+	 * With `ignorePermissionErrors: false`, reports an error for an entry that
+	 * cannot be read for lack of permission. The entry is handled as missing
+	 * all the same. EPERM is not reported: Windows also gives it for a
+	 * directory that was removed.
+	 * @param {NodeJS.ErrnoException} err error
+	 * @param {string} label label
+	 * @returns {boolean} true when a listener closed this watcher
+	 */
+	reportPermissionError(err: NodeJS.ErrnoException, label: string): boolean;
 	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error
 	 */
@@ -633,4 +645,8 @@ type DirectoryWatcherOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };

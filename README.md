@@ -72,19 +72,21 @@ const wp = new Watchpack({
 	alwaysStat: false,
 	atomic: false,
 	cwd: undefined,
+	ignorePermissionErrors: undefined,
 });
 ```
 
-| Option                                  | Type                                                            | Default     | Description                                                             |
-| --------------------------------------- | --------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
-| [`aggregateTimeout`](#aggregatetimeout) | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
-| [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                       |
-| [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                 |
-| [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                     |
-| [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.        |
-| [`alwaysStat`](#alwaysstat)             | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
-| [`atomic`](#atomic)                     | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.       |
-| [`cwd`](#cwd)                           | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
+| Option                                              | Type                                                            | Default     | Description                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
+| [`aggregateTimeout`](#aggregatetimeout)             | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
+| [`poll`](#poll)                                     | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                       |
+| [`followSymlinks`](#followsymlinks)                 | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                 |
+| [`ignored`](#ignored)                               | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                     |
+| [`ignoreInitial`](#ignoreinitial)                   | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.        |
+| [`alwaysStat`](#alwaysstat)                         | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
+| [`atomic`](#atomic)                                 | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.       |
+| [`cwd`](#cwd)                                       | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
+| [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                       | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
 
 ### `aggregateTimeout`
 
@@ -215,6 +217,23 @@ wp.on("change", (file) => {
 	// "src/index.js"
 });
 wp.watch({ directories: ["src"] });
+```
+
+### `ignorePermissionErrors`
+
+A file or directory that cannot be read for lack of permission (`EACCES`) is handled as missing. By default, nothing else is reported for it.
+
+With `ignorePermissionErrors: false`, an `EACCES` error is also emitted as an [`error`](#error) event. Without an `error` listener, it is logged. The entry is still handled as missing.
+
+`EPERM` is not reported, because Windows also gives it for a directory that was removed.
+
+The option has the same name as chokidar's option. Chokidar reports these errors by default; Watchpack keeps ignoring them unless the option is `false`.
+
+```js
+const wp = new Watchpack({ ignorePermissionErrors: false });
+wp.on("error", (err) => {
+	// EACCES: permission denied, scandir '/project/private'
+});
 ```
 
 ## Watching: `watch()`

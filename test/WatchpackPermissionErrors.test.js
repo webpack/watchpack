@@ -1,0 +1,179 @@
+"use strict";
+
+const path = require("path");
+const fs = require("graceful-fs");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+/**
+ * @param {string} syscall syscall
+ * @param {string} target path
+ * @returns {NodeJS.ErrnoException} a permission error, as the file system gives it
+ */
+const accessDenied = (syscall, target) => {
+	/** @type {NodeJS.ErrnoException} */
+	const err = new Error(`EACCES: permission denied, ${syscall} '${target}'`);
+	err.code = "EACCES";
+	err.syscall = syscall;
+	err.path = target;
+	return err;
+};
+
+/**
+ * Makes reading a directory or the stats of a path fail for lack of
+ * permission (the tests may run as root, where chmod does not do that).
+ * @param {"readdir" | "lstat"} method method
+ * @param {string} target path
+ */
+const denyAccess = (method, target) => {
+	const methods =
+		/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+			/** @type {unknown} */ (fs)
+		);
+	const original = methods[method];
+	jest.spyOn(methods, method).mockImplementation((item, ...rest) => {
+		if (item !== target) return Reflect.apply(original, fs, [item, ...rest]);
+		const callback = /** @type {(err: Error) => void} */ (
+			rest[rest.length - 1]
+		);
+		process.nextTick(() => callback(accessDenied(method, target)));
+	});
+	if (method !== "lstat") return;
+	const originalSync = methods.lstatSync;
+	jest.spyOn(methods, "lstatSync").mockImplementation((item, ...rest) => {
+		if (item === target) throw accessDenied("lstat", target);
+		return Reflect.apply(originalSync, fs, [item, ...rest]);
+	});
+};
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "ready" event
+ */
+const ready = (wp) =>
+	new Promise((resolve) => {
+		wp.once("ready", () => resolve(undefined));
+	});
+
+describe("ignorePermissionErrors", () => {
+	beforeEach((done) => {
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		jest.restoreAllMocks();
+		testHelper.after(done);
+	});
+
+	it("ignores a directory that cannot be read by default", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		denyAccess("readdir", path.join(fixtures, "dir", "sub"));
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports a directory that cannot be read with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const sub = path.join(fixtures, "dir", "sub");
+		denyAccess("readdir", sub);
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", sub],
+		]);
+		wp.close();
+	});
+
+	it("reports a file that cannot be stat'ed with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const file = path.join(fixtures, "dir", "a");
+		denyAccess("lstat", file);
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", file],
+		]);
+		wp.close();
+	});
+
+	it("reports nothing with ignorePermissionErrors: true", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		denyAccess("lstat", path.join(fixtures, "dir", "a"));
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: true,
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports a file that cannot be stat'ed after it changed with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const file = path.join(fixtures, "dir", "a");
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		const reported = new Promise((resolve) => {
+			wp.on("error", (err) => {
+				errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+				resolve(undefined);
+			});
+		});
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		denyAccess("lstat", file);
+		testHelper.file(path.join("dir", "a"));
+		await reported;
+		expect(errors[0].code).toBe("EACCES");
+		expect(errors[0].path).toBe(file);
+		wp.close();
+	});
+});
