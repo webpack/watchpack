@@ -154,6 +154,70 @@ describe("atomic", () => {
 		wp.close();
 	});
 
+	describe("held removals", () => {
+		/**
+		 * @typedef {object} Holding
+		 * @property {Map<string, Map<string, unknown>> | undefined} _heldRemovals held removals by item
+		 * @property {(item: string, file: string, report: () => void) => boolean} _holdRemoval holds a removal
+		 * @property {(item: string, file: string) => unknown} _takeRemoval takes a held removal
+		 */
+
+		/**
+		 * @param {InstanceType<typeof Watchpack>} wp watchpack
+		 * @returns {Holding} its held removals
+		 */
+		const holding = (wp) =>
+			/** @type {Holding} */ (/** @type {unknown} */ (wp));
+
+		it("reports a removal held twice for a file once", async () => {
+			const dir = path.join(fixtures, "dir");
+			const file = path.join(dir, "a");
+			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 50 });
+			let reported = 0;
+			const report = () => {
+				reported++;
+			};
+			expect(holding(wp)._holdRemoval(dir, file, report)).toBe(true);
+			expect(holding(wp)._holdRemoval(dir, file, report)).toBe(true);
+			await waitFor(() => reported > 0);
+			await sleep(100);
+			expect(reported).toBe(1);
+			wp.close();
+		});
+
+		it("takes nothing for a file without a held removal", () => {
+			const dir = path.join(fixtures, "dir");
+			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+			holding(wp)._holdRemoval(dir, path.join(dir, "a"), () => {});
+			expect(
+				holding(wp)._takeRemoval(dir, path.join(dir, "b")),
+			).toBeUndefined();
+			expect(
+				/** @type {Map<string, Map<string, unknown>>} */ (
+					holding(wp)._heldRemovals
+				).get(dir),
+			).toHaveProperty("size", 1);
+			wp.close();
+		});
+
+		it("keeps a held removal of a directory that is still watched", async () => {
+			testHelper.dir("dir");
+			const dir = path.join(fixtures, "dir");
+			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+			const isReady = ready(wp);
+			wp.watch({ directories: [dir] });
+			await isReady;
+			holding(wp)._holdRemoval(dir, path.join(dir, "a"), () => {});
+			wp.watch({ directories: [dir] });
+			expect(
+				/** @type {Map<string, Map<string, unknown>>} */ (
+					holding(wp)._heldRemovals
+				).has(dir),
+			).toBe(true);
+			wp.close();
+		});
+	});
+
 	it("reports a watched file removed and written again as changed", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
