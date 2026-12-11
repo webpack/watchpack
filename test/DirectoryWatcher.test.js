@@ -2,6 +2,7 @@
 
 const path = require("path");
 const { performance } = require("perf_hooks");
+const fs = require("graceful-fs");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
@@ -88,6 +89,88 @@ describe("DirectoryWatcher", () => {
 		expect(dw.directoriesWithoutCase.size).toBe(0);
 		// the last watcher closes the directory watcher
 		w.close();
+	});
+
+	describe("a directory named in other casing", () => {
+		/**
+		 * @returns {Promise<{ dw: import("../lib/DirectoryWatcher"), close: () => void }>} a directory watcher whose initial scan is done
+		 */
+		const scanned = async () => {
+			const dw = getDirectoryWatcher(fixtures, {});
+			const w = dw.watch(path.join(fixtures, "a"));
+			const end = Date.now() + 5000;
+			while (dw.initialScan) {
+				if (Date.now() > end) throw new Error("timed out");
+				await new Promise((resolve) => {
+					setTimeout(resolve, 20);
+				});
+			}
+			// the last watcher closes the directory watcher
+			return { dw, close: () => w.close() };
+		};
+
+		afterEach(() => {
+			jest.restoreAllMocks();
+		});
+
+		it("ignores the removal of an unknown directory", async () => {
+			const { dw, close } = await scanned();
+			dw.setDirectoryEntry(path.join(fixtures, "sub"), true);
+			dw.deleteDirectoryEntry(path.join(fixtures, "SUB"));
+			expect([...dw.directoriesWithoutCase]).toEqual([
+				[path.join(fixtures, "sub").toLowerCase(), 1],
+			]);
+			close();
+		});
+
+		it("decides nothing while the known directory is gone", async () => {
+			const { dw, close } = await scanned();
+			dw.caseInsensitive = undefined;
+			dw.setDirectoryEntry(path.join(fixtures, "sub"), true);
+			expect(
+				dw.getDirectoryWithOtherCase(path.join(fixtures, "SUB")),
+			).toBeUndefined();
+			expect(dw.caseInsensitive).toBeUndefined();
+			close();
+		});
+
+		it("decides nothing when the known directory goes away meanwhile", async () => {
+			testHelper.dir("sub");
+			const { dw, close } = await scanned();
+			dw.caseInsensitive = undefined;
+			const sub = path.join(fixtures, "sub");
+			const upper = path.join(fixtures, "SUB");
+			if (fs.existsSync(upper)) {
+				// a case-insensitive file system has no missing name to look at
+				close();
+				return;
+			}
+			const { existsSync } = fs;
+			jest
+				.spyOn(fs, "existsSync")
+				.mockImplementation((file) => file !== sub && existsSync(file));
+			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
+			expect(dw.caseInsensitive).toBeUndefined();
+			close();
+		});
+
+		it("learns that case matters from a missing name and asks no more", async () => {
+			testHelper.dir("sub");
+			const { dw, close } = await scanned();
+			dw.caseInsensitive = undefined;
+			const upper = path.join(fixtures, "SUB");
+			if (fs.existsSync(upper)) {
+				// a case-insensitive file system has no missing name to look at
+				close();
+				return;
+			}
+			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
+			expect(dw.caseInsensitive).toBe(false);
+			const lstatSync = jest.spyOn(fs, "lstatSync");
+			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
+			expect(lstatSync).not.toHaveBeenCalled();
+			close();
+		});
 	});
 
 	it("should detect a file creation", (done) => {
