@@ -58,39 +58,33 @@ describe("DirectoryWatcher", () => {
 	});
 
 	it("counts the lowercased names of known directories", async () => {
-		testHelper.dir("sub");
-		testHelper.dir("SUB");
 		const dw = getDirectoryWatcher(fixtures, {});
 		const w = dw.watch(path.join(fixtures, "a"));
-		/**
-		 * @param {() => boolean} condition condition
-		 * @returns {Promise<void>} resolves once it holds
-		 */
-		const until = async (condition) => {
-			const end = Date.now() + 5000;
-			while (!condition()) {
-				if (Date.now() > end) throw new Error("timed out");
-				await new Promise((resolve) => {
-					setTimeout(resolve, 20);
-				});
-			}
-		};
-		await until(() => dw.directories.size === 2);
-		expect([...dw.directoriesWithoutCase]).toEqual([
-			[path.join(fixtures, "sub").toLowerCase(), 2],
-		]);
+		const end = Date.now() + 5000;
+		while (dw.initialScan) {
+			if (Date.now() > end) throw new Error("timed out");
+			await new Promise((resolve) => {
+				setTimeout(resolve, 20);
+			});
+		}
+		// set the entries directly: names that differ only by case cannot both
+		// exist on a case-insensitive file system
+		const lower = path.join(fixtures, "sub");
+		const upper = path.join(fixtures, "SUB");
+		dw.setDirectoryEntry(lower, true);
+		dw.setDirectoryEntry(upper, true);
+		expect([...dw.directoriesWithoutCase]).toEqual([[lower.toLowerCase(), 2]]);
 		// an unrelated name returns before looking through the directories
+		const keys = jest.spyOn(dw.directories, "keys");
 		expect(
 			dw.getDirectoryWithOtherCase(path.join(fixtures, "other")),
 		).toBeUndefined();
+		expect(keys).not.toHaveBeenCalled();
+		keys.mockRestore();
 
-		testHelper.remove("SUB");
-		await until(() => dw.directories.size === 1);
-		expect([...dw.directoriesWithoutCase]).toEqual([
-			[path.join(fixtures, "sub").toLowerCase(), 1],
-		]);
-		testHelper.remove("sub");
-		await until(() => dw.directories.size === 0);
+		dw.deleteDirectoryEntry(upper);
+		expect([...dw.directoriesWithoutCase]).toEqual([[lower.toLowerCase(), 1]]);
+		dw.deleteDirectoryEntry(lower);
 		expect(dw.directoriesWithoutCase.size).toBe(0);
 		// the last watcher closes the directory watcher
 		w.close();
