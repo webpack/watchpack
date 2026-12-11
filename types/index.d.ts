@@ -57,6 +57,7 @@ type WatcherOptions = {
 };
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
+	depth?: number;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -203,6 +204,8 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
+	/** @type {number | undefined} */
+	_depth: number | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;

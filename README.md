@@ -68,6 +68,7 @@ const wp = new Watchpack({
 	poll: undefined,
 	followSymlinks: false,
 	ignored: undefined,
+	depth: undefined,
 });
 ```
 
@@ -77,6 +78,7 @@ const wp = new Watchpack({
 | [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                      |
 | [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
 | [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
+| [`depth`](#depth)                       | `number`                                                        | `undefined` | How many levels of subdirectories of a watched directory are reported. |
 
 ### `aggregateTimeout`
 
@@ -149,6 +151,24 @@ new Watchpack({ ignored: ["**/dist", /\.swp$/] });
 new Watchpack({
 	ignored: (filePath) => filePath.includes(`${require("path").sep}cache`),
 });
+```
+
+### `depth`
+
+How many levels of subdirectories of a directory passed to `watch()` are reported:
+
+- `0` reports the directory's own entries: its files, and its subdirectories as `add-dir` and `unlink-dir`.
+- `1` also reports the entries of those subdirectories, and so on.
+- Without the option, every level is reported.
+
+A change below that depth emits no `change` event and does not put the watched directory in the `aggregated` sets. The option has the same name as chokidar's option.
+
+It filters what is reported. Subdirectories are still watched as before, and the time info methods still include their entries.
+
+```js
+// report /project/src/index.js, but not /project/src/utils/path.js
+const wp = new Watchpack({ depth: 0 });
+wp.watch({ directories: ["/project/src"] });
 ```
 
 ## Watching: `watch()`
