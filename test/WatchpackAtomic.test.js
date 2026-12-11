@@ -123,6 +123,37 @@ describe("atomic", () => {
 		wp.close();
 	});
 
+	it("passes the stats of a file removed and written again with alwaysStat", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const file = path.join(fixtures, "dir", "a");
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			atomic: 3000,
+			alwaysStat: true,
+		});
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		const seen = record(wp);
+
+		const done = aggregated(wp);
+		testHelper.remove(path.join("dir", "a"));
+		await removalHeld(wp);
+		testHelper.file(path.join("dir", "a"));
+		await done;
+
+		const changed = seen.changes.find(
+			(args) => args[0] === file && args[3] === "change",
+		);
+		expect(
+			/** @type {import("fs").Stats} */ (
+				/** @type {unknown[]} */ (changed)[4]
+			).isFile(),
+		).toBe(true);
+		wp.close();
+	});
+
 	it("reports a watched file removed and written again as changed", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
