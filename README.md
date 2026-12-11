@@ -69,6 +69,7 @@ const wp = new Watchpack({
 	followSymlinks: false,
 	ignored: undefined,
 	ignoreInitial: true,
+	alwaysStat: false,
 });
 ```
 
@@ -79,6 +80,7 @@ const wp = new Watchpack({
 | [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
 | [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
 | [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.       |
+| [`alwaysStat`](#alwaysstat)             | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.         |
 
 ### `aggregateTimeout`
 
@@ -168,6 +170,17 @@ wp.watch(["/project/src"]);
 ```
 
 By default, watchpack reports only what changes after watching starts. With `ignoreInitial: false`, the initial scan reports every file inside watched directories as `add`, every directory as `add-dir`, and every watched file as `add`, before [`ready`](#ready), like chokidar's default. It is the same as passing `startTime: 0` to `watch()`; a `startTime` passed to `watch()` takes precedence. A later `watch()` call reports only the paths it adds.
+
+### `alwaysStat`
+
+```js
+const wp = new Watchpack({ alwaysStat: true });
+wp.on("change", (filePath, mtime, explanation, kind, stats) => {
+	if (stats) console.log(`${filePath}: ${stats.size} bytes`);
+});
+```
+
+With `alwaysStat: true`, the [`change`](#change) event gets a fifth argument: the `fs.Stats` of the changed file or directory, read with `fs.statSync` when the event is emitted, so a symlink gives the stats of its target. It is `undefined` for a removal (`unlink`, `unlink-dir`) and when the path is gone by then. Each event costs one `stat` call, so leave it off unless the stats are needed.
 
 ## Watching: `watch()`
 
