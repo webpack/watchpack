@@ -1,5 +1,4 @@
 export = DirectoryWatcher;
-/** @typedef {Set<string>} InitialScanRemoved */
 /**
  * @typedef {object} SymlinkScope
  * @property {Map<string, string>} owners the link that follows each real path
@@ -55,6 +54,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	caseInsensitive: boolean | undefined;
 	/** @type {Map<string, Watcher<DirectoryWatcherEvents> | boolean>} */
 	directories: Map<string, Watcher<DirectoryWatcherEvents> | boolean>;
+	/** @type {Map<string, number>} */
+	directoriesWithoutCase: Map<string, number>;
 	/** @type {Map<string, number>} */
 	directorySafeTimes: Map<string, number>;
 	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
@@ -295,6 +296,15 @@ declare class DirectoryWatcher extends EventEmitter<{
 		startTime?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
+	 * What is known about the target, as the initial scan reports it to a
+	 * watcher that attached with start time 0.
+	 * @param {string} target the watched path
+	 * @returns {[string | undefined, number, "add" | "add-dir"][]} the path (none for the target itself), mtime and kind of each known entry
+	 */
+	collectKnown(
+		target: string,
+	): [string | undefined, number, "add" | "add-dir"][];
+	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
 	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
 	 */
@@ -403,10 +413,37 @@ declare class DirectoryWatcher extends EventEmitter<{
 		directoryTimestamps: TimeInfoEntries,
 	): number;
 	/**
+	 * Sets a known directory, counting its lowercased name when it is new.
+	 * @param {string} directoryPath directory path
+	 * @param {Watcher<DirectoryWatcherEvents> | boolean} value its nested watcher, or true
+	 */
+	setDirectoryEntry(
+		directoryPath: string,
+		value: Watcher<DirectoryWatcherEvents> | boolean,
+	): void;
+	/**
+	 * Forgets a known directory and the count of its lowercased name.
+	 * @param {string} directoryPath directory path
+	 */
+	deleteDirectoryEntry(directoryPath: string): void;
+	/**
 	 * @param {string} target a watched path that is not in `files`
 	 * @returns {string | undefined} the file it names on a case-insensitive file system
 	 */
 	getFileWithOtherCase(target: string): string | undefined;
+	/**
+	 * @param {string} target a watched path that is not in `directories`
+	 * @returns {string | undefined} the directory it names on a case-insensitive file system
+	 */
+	getDirectoryWithOtherCase(target: string): string | undefined;
+	/**
+	 * Whether a name in other casing is the known entry, as it is on a
+	 * case-insensitive file system; finds that out once when unknown.
+	 * @param {string} target a watched path
+	 * @param {string} known a known entry whose name differs only in case
+	 * @returns {boolean} true when both name the same entry
+	 */
+	isSameEntry(target: string, known: string): boolean;
 	close(): void;
 }
 declare namespace DirectoryWatcher {
@@ -457,6 +494,12 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	startTime: number | undefined;
 	closed: boolean;
 	attached: boolean;
+	/**
+	 * what it gets reported on attach with start time 0, until then: the
+	 * scan that is reporting one of them right now does not report it again
+	 * @type {Set<string> | undefined}
+	 */
+	knownOnAttach: Set<string> | undefined;
 	seq: number;
 	/**
 	 * whom the listeners of this watcher forward events to, so that they
