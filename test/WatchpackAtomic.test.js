@@ -87,12 +87,37 @@ const removalHeld = (wp) =>
 		return held !== undefined && held.size > 0;
 	});
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+let settled = false;
+
+/**
+ * Creates a watchpack that is closed after the test also when the test
+ * fails. Before the first one of a test it waits a moment, so events of
+ * files the test just created (macOS reports them after watching starts)
+ * are not taken for changes.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {Promise<InstanceType<typeof Watchpack>>} the watchpack
+ */
+const watchpack = async (options) => {
+	if (!settled) {
+		settled = true;
+		await sleep(1000);
+	}
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
 describe("atomic", () => {
 	beforeEach((done) => {
+		created = [];
+		settled = false;
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		testHelper.after(done);
 	});
 
@@ -100,7 +125,7 @@ describe("atomic", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const file = path.join(fixtures, "dir", "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
@@ -127,7 +152,7 @@ describe("atomic", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const file = path.join(fixtures, "dir", "a");
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			atomic: 3000,
 			alwaysStat: true,
@@ -172,7 +197,7 @@ describe("atomic", () => {
 		it("reports a removal held twice for a file once", async () => {
 			const dir = path.join(fixtures, "dir");
 			const file = path.join(dir, "a");
-			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 50 });
+			const wp = await watchpack({ aggregateTimeout: 50, atomic: 50 });
 			let reported = 0;
 			const report = () => {
 				reported++;
@@ -185,9 +210,9 @@ describe("atomic", () => {
 			wp.close();
 		});
 
-		it("takes nothing for a file without a held removal", () => {
+		it("takes nothing for a file without a held removal", async () => {
 			const dir = path.join(fixtures, "dir");
-			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+			const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 			holding(wp)._holdRemoval(dir, path.join(dir, "a"), () => {});
 			expect(
 				holding(wp)._takeRemoval(dir, path.join(dir, "b")),
@@ -203,7 +228,7 @@ describe("atomic", () => {
 		it("keeps a held removal of a directory that is still watched", async () => {
 			testHelper.dir("dir");
 			const dir = path.join(fixtures, "dir");
-			const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+			const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 			const isReady = ready(wp);
 			wp.watch({ directories: [dir] });
 			await isReady;
@@ -221,7 +246,7 @@ describe("atomic", () => {
 	it("reports a watched file removed and written again as changed", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch([file]);
 		await isReady;
@@ -245,7 +270,7 @@ describe("atomic", () => {
 	it("reports a removal once the file stayed away", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: true });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: true });
 		const isReady = ready(wp);
 		wp.watch([file]);
 		await isReady;
@@ -264,7 +289,7 @@ describe("atomic", () => {
 	it("keeps a held removal when paused", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch([file]);
 		await isReady;
@@ -285,7 +310,7 @@ describe("atomic", () => {
 	it("records a large batch of held removals when paused", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
@@ -315,7 +340,7 @@ describe("atomic", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({ aggregateTimeout: 100, atomic: 500 });
+		const wp = await watchpack({ aggregateTimeout: 100, atomic: 500 });
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
@@ -337,7 +362,7 @@ describe("atomic", () => {
 	it("reports the removal of a file that a directory replaced", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 500 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 500 });
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
@@ -356,7 +381,7 @@ describe("atomic", () => {
 	it("reports the removal of a watched file that a directory replaced", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch({ files: [file] });
 		await isReady;
@@ -376,7 +401,7 @@ describe("atomic", () => {
 	it("reports the removal when the add names a directory under other casing", async () => {
 		testHelper.file("a");
 		const file = path.join(fixtures, "a");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch({ files: [file] });
 		await isReady;
@@ -401,7 +426,7 @@ describe("atomic", () => {
 	it("does not hold the removal of a directory passed in files", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 3000 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 		const isReady = ready(wp);
 		wp.watch({ files: [dir] });
 		await isReady;
@@ -418,7 +443,7 @@ describe("atomic", () => {
 	it("drops a held removal of a path that is not watched anymore", async () => {
 		testHelper.file("a");
 		testHelper.file("b");
-		const wp = new Watchpack({ aggregateTimeout: 50, atomic: 500 });
+		const wp = await watchpack({ aggregateTimeout: 50, atomic: 500 });
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "a")] });
 		await isReady;
@@ -452,7 +477,7 @@ describe("atomic", () => {
 			testHelper.file("b");
 			testHelper.symlinkFile("link", "a");
 			const link = path.join(fixtures, "link");
-			const wp = new Watchpack({
+			const wp = await watchpack({
 				aggregateTimeout: 50,
 				atomic: 1000,
 				followSymlinks: true,
@@ -470,7 +495,10 @@ describe("atomic", () => {
 			await sleep(1500);
 
 			expect(seen.removes).toEqual([]);
-			expect(seen.changes.map((args) => args[0])).toEqual([link]);
+			// macOS can report the rename more than once
+			expect(new Set(seen.changes.map((args) => args[0]))).toEqual(
+				new Set([link]),
+			);
 			wp.close();
 		});
 
@@ -478,7 +506,7 @@ describe("atomic", () => {
 			testHelper.file("a");
 			testHelper.symlinkFile("link", "a");
 			const link = path.join(fixtures, "link");
-			const wp = new Watchpack({
+			const wp = await watchpack({
 				aggregateTimeout: 50,
 				atomic: 3000,
 				followSymlinks: true,
