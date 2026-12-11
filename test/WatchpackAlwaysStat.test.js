@@ -87,6 +87,22 @@ describe("alwaysStat", () => {
 		wp.close();
 	});
 
+	it("passes the stats of what exists with ignoreInitial: false", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			alwaysStat: true,
+			ignoreInitial: false,
+		});
+		const added = changeOfKind(wp, "add");
+		wp.watch([path.join(fixtures, "dir")]);
+		const [file, , , , stats] = await added;
+		expect(file).toBe(path.join(fixtures, "dir", "a"));
+		expect(/** @type {import("fs").Stats} */ (stats).isFile()).toBe(true);
+		wp.close();
+	});
+
 	it("passes no stats for a path that is gone before it is stat'ed", () => {
 		const wp = new Watchpack({ alwaysStat: true });
 		/** @type {unknown[][]} */
