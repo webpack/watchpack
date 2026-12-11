@@ -55,6 +55,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/** @type {Map<string, Watcher<DirectoryWatcherEvents> | boolean>} */
 	directories: Map<string, Watcher<DirectoryWatcherEvents> | boolean>;
 	/** @type {Map<string, number>} */
+	directoriesWithoutCase: Map<string, number>;
+	/** @type {Map<string, number>} */
 	directorySafeTimes: Map<string, number>;
 	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
 	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
@@ -410,6 +412,20 @@ declare class DirectoryWatcher extends EventEmitter<{
 		fileTimestamps: TimeInfoEntries,
 		directoryTimestamps: TimeInfoEntries,
 	): number;
+	/**
+	 * Sets a known directory, counting its lowercased name when it is new.
+	 * @param {string} directoryPath directory path
+	 * @param {Watcher<DirectoryWatcherEvents> | boolean} value its nested watcher, or true
+	 */
+	setDirectoryEntry(
+		directoryPath: string,
+		value: Watcher<DirectoryWatcherEvents> | boolean,
+	): void;
+	/**
+	 * Forgets a known directory and the count of its lowercased name.
+	 * @param {string} directoryPath directory path
+	 */
+	deleteDirectoryEntry(directoryPath: string): void;
 	/**
 	 * @param {string} target a watched path that is not in `files`
 	 * @returns {string | undefined} the file it names on a case-insensitive file system

@@ -57,6 +57,45 @@ describe("DirectoryWatcher", () => {
 		});
 	});
 
+	it("counts the lowercased names of known directories", async () => {
+		testHelper.dir("sub");
+		testHelper.dir("SUB");
+		const dw = getDirectoryWatcher(fixtures, {});
+		const w = dw.watch(path.join(fixtures, "a"));
+		/**
+		 * @param {() => boolean} condition condition
+		 * @returns {Promise<void>} resolves once it holds
+		 */
+		const until = async (condition) => {
+			const end = Date.now() + 5000;
+			while (!condition()) {
+				if (Date.now() > end) throw new Error("timed out");
+				await new Promise((resolve) => {
+					setTimeout(resolve, 20);
+				});
+			}
+		};
+		await until(() => dw.directories.size === 2);
+		expect([...dw.directoriesWithoutCase]).toEqual([
+			[path.join(fixtures, "sub").toLowerCase(), 2],
+		]);
+		// an unrelated name returns before looking through the directories
+		expect(
+			dw.getDirectoryWithOtherCase(path.join(fixtures, "other")),
+		).toBeUndefined();
+
+		testHelper.remove("SUB");
+		await until(() => dw.directories.size === 1);
+		expect([...dw.directoriesWithoutCase]).toEqual([
+			[path.join(fixtures, "sub").toLowerCase(), 1],
+		]);
+		testHelper.remove("sub");
+		await until(() => dw.directories.size === 0);
+		expect(dw.directoriesWithoutCase.size).toBe(0);
+		// the last watcher closes the directory watcher
+		w.close();
+	});
+
 	it("should detect a file creation", (done) => {
 		const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 		const a = directoryWatcher.watch(path.join(fixtures, "a"));
