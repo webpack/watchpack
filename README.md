@@ -71,18 +71,20 @@ const wp = new Watchpack({
 	ignoreInitial: true,
 	alwaysStat: false,
 	atomic: false,
+	cwd: undefined,
 });
 ```
 
-| Option                                  | Type                                                            | Default     | Description                                                            |
-| --------------------------------------- | --------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------- |
-| [`aggregateTimeout`](#aggregatetimeout) | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires. |
-| [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                      |
-| [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                |
-| [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                    |
-| [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.       |
-| [`alwaysStat`](#alwaysstat)             | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.         |
-| [`atomic`](#atomic)                     | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.      |
+| Option                                  | Type                                                            | Default     | Description                                                             |
+| --------------------------------------- | --------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
+| [`aggregateTimeout`](#aggregatetimeout) | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
+| [`poll`](#poll)                         | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                       |
+| [`followSymlinks`](#followsymlinks)     | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                 |
+| [`ignored`](#ignored)                   | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                     |
+| [`ignoreInitial`](#ignoreinitial)       | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.        |
+| [`alwaysStat`](#alwaysstat)             | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
+| [`atomic`](#atomic)                     | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.       |
+| [`cwd`](#cwd)                           | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
 
 ### `aggregateTimeout`
 
@@ -198,6 +200,23 @@ new Watchpack({ atomic: true });
 new Watchpack({ atomic: 300 });
 ```
 
+### `cwd`
+
+Relative paths passed to `watch()` are resolved in this directory, and paths in events are reported relative to it. The option has the same name as chokidar's option. It covers:
+
+- the `file` of `change` and `remove` events
+- the sets of the `aggregated` event and of `getAggregated()`
+
+A relative `cwd` is resolved in the process working directory. The time info methods keep absolute paths. `ignored` is tested against absolute paths too.
+
+```js
+const wp = new Watchpack({ cwd: "/project" });
+wp.on("change", (file) => {
+	// "src/index.js"
+});
+wp.watch({ directories: ["src"] });
+```
+
 ## Watching: `watch()`
 
 ```js
@@ -213,7 +232,7 @@ Starts watching. Each call replaces what the previous call watched; watchers tha
 | `missing`     | `Iterable<string>` | Files or directories that are expected not to exist. Only their existence is tracked: a `change` event is emitted when one appears. No `remove` event is emitted when one is not found at the start.               |
 | `startTime`   | `number`           | Optional. A timestamp in ms. Changes made after this time but before watching started are reported too.                                                                                                            |
 
-All paths must be absolute.
+All paths must be absolute, unless the [`cwd`](#cwd) option is set.
 
 ```js
 const fs = require("fs");

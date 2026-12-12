@@ -62,6 +62,7 @@ type WatchOptions = WatcherOptions & {
 	ignoreInitial?: boolean;
 	alwaysStat?: boolean;
 	atomic?: boolean | number;
+	cwd?: string;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -218,6 +219,8 @@ declare class Watchpack extends EventEmitter<{
 	_atomicDelay: number;
 	/** @type {Map<string, Map<string, HeldRemoval>> | undefined} held removals by watched item and file */
 	_heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
+	/** @type {string | undefined} */
+	_cwd: string | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -381,6 +384,11 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	_flushHeldRemovals(): void;
 	_scheduleAggregated(): void;
+	/**
+	 * @param {string} file absolute path
+	 * @returns {string} the path to report: relative to `cwd` when it is set
+	 */
+	_relative(file: string): string;
 }
 import globToRegExp = require("./util/globToRegExp");
 import { EventEmitter } from "events";
