@@ -1,0 +1,390 @@
+"use strict";
+
+const path = require("path");
+const fs = require("graceful-fs");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+/**
+ * @param {string} syscall syscall
+ * @param {string} target path
+ * @returns {NodeJS.ErrnoException} a permission error, as the file system gives it
+ */
+const accessDenied = (syscall, target) => {
+	/** @type {NodeJS.ErrnoException} */
+	const err = new Error(`EACCES: permission denied, ${syscall} '${target}'`);
+	err.code = "EACCES";
+	err.syscall = syscall;
+	err.path = target;
+	return err;
+};
+
+/**
+ * Makes reading a directory or the stats of a path fail for lack of
+ * permission (the tests may run as root, where chmod does not do that).
+ * @param {"readdir" | "lstat"} method method
+ * @param {string | string[]} target path, or paths
+ */
+const denyAccess = (method, target) => {
+	const targets = new Set(Array.isArray(target) ? target : [target]);
+	const methods =
+		/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+			/** @type {unknown} */ (fs)
+		);
+	const original = methods[method];
+	jest.spyOn(methods, method).mockImplementation((item, ...rest) => {
+		if (!targets.has(/** @type {string} */ (item))) {
+			return Reflect.apply(original, fs, [item, ...rest]);
+		}
+		const callback = /** @type {(err: Error) => void} */ (
+			rest[rest.length - 1]
+		);
+		process.nextTick(() =>
+			callback(accessDenied(method, /** @type {string} */ (item))),
+		);
+	});
+	if (method !== "lstat") return;
+	const originalSync = methods.lstatSync;
+	jest.spyOn(methods, "lstatSync").mockImplementation((item, ...rest) => {
+		if (targets.has(/** @type {string} */ (item))) {
+			throw accessDenied("lstat", /** @type {string} */ (item));
+		}
+		return Reflect.apply(originalSync, fs, [item, ...rest]);
+	});
+};
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "ready" event
+ */
+const ready = (wp) =>
+	new Promise((resolve) => {
+		wp.once("ready", () => resolve(undefined));
+	});
+
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+let settled = false;
+
+/**
+ * Creates a watchpack that is closed after the test also when the test
+ * fails. Before the first one of a test it waits a moment, so events of
+ * files the test just created (macOS reports them after watching starts)
+ * are not taken for changes.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {Promise<InstanceType<typeof Watchpack>>} the watchpack
+ */
+const watchpack = async (options) => {
+	if (!settled) {
+		settled = true;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 1000);
+		});
+	}
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
+describe("ignorePermissionErrors", () => {
+	beforeEach((done) => {
+		created = [];
+		settled = false;
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		for (const wp of created) wp.close();
+		jest.restoreAllMocks();
+		testHelper.after(done);
+	});
+
+	it("ignores a directory that cannot be read by default", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		denyAccess("readdir", path.join(fixtures, "dir", "sub"));
+		const wp = await watchpack({ aggregateTimeout: 50 });
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports a directory that cannot be read with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const sub = path.join(fixtures, "dir", "sub");
+		denyAccess("readdir", sub);
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", sub],
+		]);
+		wp.close();
+	});
+
+	it("reports a file that cannot be stat'ed with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const file = path.join(fixtures, "dir", "a");
+		denyAccess("lstat", file);
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", file],
+		]);
+		wp.close();
+	});
+
+	it("does not report an ignored file that cannot be stat'ed", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "private"));
+		denyAccess("lstat", path.join(fixtures, "dir", "private"));
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+			ignored: "**/private",
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("does not report an ignored directory that cannot be read", async () => {
+		testHelper.dir("private");
+		testHelper.file(path.join("private", "a"));
+		denyAccess("readdir", path.join(fixtures, "private"));
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+			// the directory, not what is in it
+			ignored: /private$/,
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		// a file passed explicitly is watched, even in an ignored directory
+		wp.watch({ files: [path.join(fixtures, "private", "a")] });
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports nothing with ignorePermissionErrors: true", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		denyAccess("lstat", path.join(fixtures, "dir", "a"));
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: true,
+		});
+		/** @type {unknown[]} */
+		const errors = [];
+		wp.on("error", (err) => errors.push(err));
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports a parent directory that cannot be read when the watched one cannot be read", async () => {
+		testHelper.dir("locked");
+		testHelper.dir(path.join("locked", "sub"));
+		const locked = path.join(fixtures, "locked");
+		const sub = path.join(locked, "sub");
+		// both at once: a second spy on the same method replaces the first
+		denyAccess("readdir", [locked, sub]);
+		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		const reported = new Promise((resolve) => {
+			wp.on("error", (err) => {
+				errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+				if (errors.length === 2) resolve(undefined);
+			});
+		});
+		wp.watch({ directories: [sub] });
+		await reported;
+		// the parent directory is watched to see the watched one come back
+		expect(new Set(errors.map((err) => `${err.code} ${err.path}`))).toEqual(
+			new Set([`EACCES ${sub}`, `EACCES ${locked}`]),
+		);
+		expect(log).not.toHaveBeenCalled();
+		wp.close();
+	});
+
+	it("does not report an entry of the parent directory to the watchers of a missing sibling", async () => {
+		testHelper.dir("parent");
+		testHelper.file(path.join("parent", "private"));
+		const parent = path.join(fixtures, "parent");
+		const privateFile = path.join(parent, "private");
+		denyAccess("lstat", privateFile);
+		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const options = { aggregateTimeout: 50, ignorePermissionErrors: false };
+		// watches the missing directory in the parent directory
+		const missing = await watchpack(options);
+		/** @type {unknown[]} */
+		const missingErrors = [];
+		missing.on("error", (err) => missingErrors.push(err));
+		const missingReady = ready(missing);
+		missing.watch({ directories: [path.join(parent, "missing")] });
+		await missingReady;
+		const wp = await watchpack(options);
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch({ files: [privateFile] });
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", privateFile],
+		]);
+		expect(missingErrors).toEqual([]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	describe("an error listener that closes the watchpack", () => {
+		/**
+		 * @param {InstanceType<typeof Watchpack>} wp watchpack
+		 * @returns {Promise<NodeJS.ErrnoException[]>} the errors, once the first closed the watchpack
+		 */
+		const closeOnError = (wp) =>
+			new Promise((resolve) => {
+				/** @type {NodeJS.ErrnoException[]} */
+				const errors = [];
+				wp.on("error", (err) => {
+					errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+					wp.close();
+					// later errors and events would arrive meanwhile
+					setTimeout(() => resolve(errors), 500);
+				});
+			});
+
+		it("stops the scan of a directory that cannot be read", async () => {
+			testHelper.dir("dir");
+			const dir = path.join(fixtures, "dir");
+			denyAccess("readdir", dir);
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const changes = jest.fn();
+			wp.on("change", changes);
+			const errors = closeOnError(wp);
+			wp.watch({ directories: [dir] });
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", dir],
+			]);
+			expect(changes).not.toHaveBeenCalled();
+		});
+
+		it("stops the scan of a directory with a file that cannot be stat'ed", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "a"));
+			const file = path.join(fixtures, "dir", "a");
+			denyAccess("lstat", file);
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const errors = closeOnError(wp);
+			wp.watch([path.join(fixtures, "dir")]);
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", file],
+			]);
+		});
+
+		it("stops handling a change of a file that cannot be stat'ed", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "a"));
+			const file = path.join(fixtures, "dir", "a");
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const changes = jest.fn();
+			wp.on("change", changes);
+			const errors = closeOnError(wp);
+			const isReady = ready(wp);
+			wp.watch([path.join(fixtures, "dir")]);
+			await isReady;
+			denyAccess("lstat", file);
+			testHelper.file(path.join("dir", "a"));
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", file],
+			]);
+			expect(changes).not.toHaveBeenCalled();
+		});
+	});
+
+	it("reports a file that cannot be stat'ed after it changed with ignorePermissionErrors: false", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		const file = path.join(fixtures, "dir", "a");
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		const reported = new Promise((resolve) => {
+			wp.on("error", (err) => {
+				errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+				resolve(undefined);
+			});
+		});
+		const isReady = ready(wp);
+		wp.watch([path.join(fixtures, "dir")]);
+		await isReady;
+		denyAccess("lstat", file);
+		testHelper.file(path.join("dir", "a"));
+		await reported;
+		expect(errors[0].code).toBe("EACCES");
+		expect(errors[0].path).toBe(file);
+		wp.close();
+	});
+});

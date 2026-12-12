@@ -56,6 +56,10 @@ type WatcherOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
@@ -77,6 +81,10 @@ type NormalizedWatchOptions = {
 	 * true when need to enable polling mode for watching, otherwise false
 	 */
 	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };
 type EventType =
 	| `scan (${string})`
