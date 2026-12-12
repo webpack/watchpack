@@ -38,18 +38,45 @@ const aggregated = (wp) =>
 		wp.once("aggregated", (changes, removals) => resolve([changes, removals]));
 	});
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+let settled = false;
+
+/**
+ * Creates a watchpack that is closed after the test also when the test
+ * fails. Before the first one of a test it waits a moment, so events of
+ * files the test just created (macOS reports them after watching starts)
+ * are not taken for changes.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {Promise<InstanceType<typeof Watchpack>>} the watchpack
+ */
+const watchpack = async (options) => {
+	if (!settled) {
+		settled = true;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 1000);
+		});
+	}
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
 describe("cwd", () => {
 	beforeEach((done) => {
+		created = [];
+		settled = false;
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		testHelper.after(done);
 	});
 
 	it("resolves relative paths in it and reports paths relative to it", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const wp = await watchpack({ aggregateTimeout: 50, cwd: fixtures });
 		/** @type {string[]} */
 		const changes = [];
 		wp.on("change", (file) => changes.push(file));
@@ -69,7 +96,7 @@ describe("cwd", () => {
 
 	it("resolves plain paths in it", async () => {
 		testHelper.file("a");
-		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const wp = await watchpack({ aggregateTimeout: 50, cwd: fixtures });
 		/** @type {string[]} */
 		const removes = [];
 		wp.on("remove", (file) => removes.push(file));
@@ -89,7 +116,7 @@ describe("cwd", () => {
 
 	it("reports absolute paths passed to watch() relative to it", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			// relative to the process working directory
 			cwd: path.relative(process.cwd(), fixtures),
@@ -115,7 +142,7 @@ describe("cwd", () => {
 		testHelper.file("a");
 		// through a symlink, ".." would lead somewhere else than resolving it
 		const file = `${path.join(fixtures, "dir")}${path.sep}..${path.sep}a`;
-		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const wp = await watchpack({ aggregateTimeout: 50, cwd: fixtures });
 		const isReady = ready(wp);
 		wp.watch({ files: [file, "b"] });
 		await isReady;
@@ -140,7 +167,7 @@ describe("cwd", () => {
 		const project = path.join(fixtures, "project");
 		// "link/.." is "elsewhere", not "project": "a" would name another file
 		const reported = ["link", "..", "a"].join(path.sep);
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			cwd: project,
 			followSymlinks: true,
@@ -162,7 +189,7 @@ describe("cwd", () => {
 	});
 
 	it("reports a path with redundant separators relative to it", async () => {
-		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const wp = await watchpack({ aggregateTimeout: 50, cwd: fixtures });
 		/** @type {string[]} */
 		const removed = [];
 		wp.on("remove", (item) => removed.push(item));
@@ -211,7 +238,7 @@ describe("cwd", () => {
 
 	it("reports the aggregated changes relative to it when paused", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack({ aggregateTimeout: 1000, cwd: fixtures });
+		const wp = await watchpack({ aggregateTimeout: 1000, cwd: fixtures });
 		const isReady = ready(wp);
 		wp.watch({ directories: ["dir"] });
 		await isReady;
