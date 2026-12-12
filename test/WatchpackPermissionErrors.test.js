@@ -61,12 +61,39 @@ const ready = (wp) =>
 		wp.once("ready", () => resolve(undefined));
 	});
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+let settled = false;
+
+/**
+ * Creates a watchpack that is closed after the test also when the test
+ * fails. Before the first one of a test it waits a moment, so events of
+ * files the test just created (macOS reports them after watching starts)
+ * are not taken for changes.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {Promise<InstanceType<typeof Watchpack>>} the watchpack
+ */
+const watchpack = async (options) => {
+	if (!settled) {
+		settled = true;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 1000);
+		});
+	}
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
 describe("ignorePermissionErrors", () => {
 	beforeEach((done) => {
+		created = [];
+		settled = false;
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		jest.restoreAllMocks();
 		testHelper.after(done);
 	});
@@ -75,7 +102,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
 		denyAccess("readdir", path.join(fixtures, "dir", "sub"));
-		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const wp = await watchpack({ aggregateTimeout: 50 });
 		/** @type {unknown[]} */
 		const errors = [];
 		wp.on("error", (err) => errors.push(err));
@@ -91,7 +118,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.dir(path.join("dir", "sub"));
 		const sub = path.join(fixtures, "dir", "sub");
 		denyAccess("readdir", sub);
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
 		});
@@ -114,7 +141,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.file(path.join("dir", "a"));
 		const file = path.join(fixtures, "dir", "a");
 		denyAccess("lstat", file);
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
 		});
@@ -137,7 +164,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "private"));
 		denyAccess("lstat", path.join(fixtures, "dir", "private"));
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
 			ignored: "**/private",
@@ -156,7 +183,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.dir("private");
 		testHelper.file(path.join("private", "a"));
 		denyAccess("readdir", path.join(fixtures, "private"));
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
 			// the directory, not what is in it
@@ -177,7 +204,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		denyAccess("lstat", path.join(fixtures, "dir", "a"));
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: true,
 		});
@@ -195,7 +222,7 @@ describe("ignorePermissionErrors", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const file = path.join(fixtures, "dir", "a");
-		const wp = new Watchpack({
+		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
 		});
