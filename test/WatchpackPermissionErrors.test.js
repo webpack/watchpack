@@ -287,6 +287,80 @@ describe("ignorePermissionErrors", () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
+	describe("an error listener that closes the watchpack", () => {
+		/**
+		 * @param {InstanceType<typeof Watchpack>} wp watchpack
+		 * @returns {Promise<NodeJS.ErrnoException[]>} the errors, once the first closed the watchpack
+		 */
+		const closeOnError = (wp) =>
+			new Promise((resolve) => {
+				/** @type {NodeJS.ErrnoException[]} */
+				const errors = [];
+				wp.on("error", (err) => {
+					errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+					wp.close();
+					// later errors and events would arrive meanwhile
+					setTimeout(() => resolve(errors), 500);
+				});
+			});
+
+		it("stops the scan of a directory that cannot be read", async () => {
+			testHelper.dir("dir");
+			const dir = path.join(fixtures, "dir");
+			denyAccess("readdir", dir);
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const changes = jest.fn();
+			wp.on("change", changes);
+			const errors = closeOnError(wp);
+			wp.watch({ directories: [dir] });
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", dir],
+			]);
+			expect(changes).not.toHaveBeenCalled();
+		});
+
+		it("stops the scan of a directory with a file that cannot be stat'ed", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "a"));
+			const file = path.join(fixtures, "dir", "a");
+			denyAccess("lstat", file);
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const errors = closeOnError(wp);
+			wp.watch([path.join(fixtures, "dir")]);
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", file],
+			]);
+		});
+
+		it("stops handling a change of a file that cannot be stat'ed", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "a"));
+			const file = path.join(fixtures, "dir", "a");
+			const wp = await watchpack({
+				aggregateTimeout: 50,
+				ignorePermissionErrors: false,
+			});
+			const changes = jest.fn();
+			wp.on("change", changes);
+			const errors = closeOnError(wp);
+			const isReady = ready(wp);
+			wp.watch([path.join(fixtures, "dir")]);
+			await isReady;
+			denyAccess("lstat", file);
+			testHelper.file(path.join("dir", "a"));
+			expect((await errors).map((err) => [err.code, err.path])).toEqual([
+				["EACCES", file],
+			]);
+			expect(changes).not.toHaveBeenCalled();
+		});
+	});
+
 	it("reports a file that cannot be stat'ed after it changed with ignorePermissionErrors: false", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
