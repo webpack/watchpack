@@ -29,25 +29,32 @@ const accessDenied = (syscall, target) => {
  * Makes reading a directory or the stats of a path fail for lack of
  * permission (the tests may run as root, where chmod does not do that).
  * @param {"readdir" | "lstat"} method method
- * @param {string} target path
+ * @param {string | string[]} target path, or paths
  */
 const denyAccess = (method, target) => {
+	const targets = new Set(Array.isArray(target) ? target : [target]);
 	const methods =
 		/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
 			/** @type {unknown} */ (fs)
 		);
 	const original = methods[method];
 	jest.spyOn(methods, method).mockImplementation((item, ...rest) => {
-		if (item !== target) return Reflect.apply(original, fs, [item, ...rest]);
+		if (!targets.has(/** @type {string} */ (item))) {
+			return Reflect.apply(original, fs, [item, ...rest]);
+		}
 		const callback = /** @type {(err: Error) => void} */ (
 			rest[rest.length - 1]
 		);
-		process.nextTick(() => callback(accessDenied(method, target)));
+		process.nextTick(() =>
+			callback(accessDenied(method, /** @type {string} */ (item))),
+		);
 	});
 	if (method !== "lstat") return;
 	const originalSync = methods.lstatSync;
 	jest.spyOn(methods, "lstatSync").mockImplementation((item, ...rest) => {
-		if (item === target) throw accessDenied("lstat", target);
+		if (targets.has(/** @type {string} */ (item))) {
+			throw accessDenied("lstat", /** @type {string} */ (item));
+		}
 		return Reflect.apply(originalSync, fs, [item, ...rest]);
 	});
 };
@@ -215,6 +222,36 @@ describe("ignorePermissionErrors", () => {
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
 		expect(errors).toEqual([]);
+		wp.close();
+	});
+
+	it("reports a parent directory that cannot be read when the watched one cannot be read", async () => {
+		testHelper.dir("locked");
+		testHelper.dir(path.join("locked", "sub"));
+		const locked = path.join(fixtures, "locked");
+		const sub = path.join(locked, "sub");
+		// both at once: a second spy on the same method replaces the first
+		denyAccess("readdir", [locked, sub]);
+		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const wp = await watchpack({
+			aggregateTimeout: 50,
+			ignorePermissionErrors: false,
+		});
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		const reported = new Promise((resolve) => {
+			wp.on("error", (err) => {
+				errors.push(/** @type {NodeJS.ErrnoException} */ (err));
+				if (errors.length === 2) resolve(undefined);
+			});
+		});
+		wp.watch({ directories: [sub] });
+		await reported;
+		// the parent directory is watched to see the watched one come back
+		expect(new Set(errors.map((err) => `${err.code} ${err.path}`))).toEqual(
+			new Set([`EACCES ${sub}`, `EACCES ${locked}`]),
+		);
+		expect(log).not.toHaveBeenCalled();
 		wp.close();
 	});
 
