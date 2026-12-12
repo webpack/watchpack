@@ -255,6 +255,38 @@ describe("ignorePermissionErrors", () => {
 		wp.close();
 	});
 
+	it("does not report an entry of the parent directory to the watchers of a missing sibling", async () => {
+		testHelper.dir("parent");
+		testHelper.file(path.join("parent", "private"));
+		const parent = path.join(fixtures, "parent");
+		const privateFile = path.join(parent, "private");
+		denyAccess("lstat", privateFile);
+		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const options = { aggregateTimeout: 50, ignorePermissionErrors: false };
+		// watches the missing directory in the parent directory
+		const missing = await watchpack(options);
+		/** @type {unknown[]} */
+		const missingErrors = [];
+		missing.on("error", (err) => missingErrors.push(err));
+		const missingReady = ready(missing);
+		missing.watch({ directories: [path.join(parent, "missing")] });
+		await missingReady;
+		const wp = await watchpack(options);
+		/** @type {NodeJS.ErrnoException[]} */
+		const errors = [];
+		wp.on("error", (err) =>
+			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
+		);
+		const isReady = ready(wp);
+		wp.watch({ files: [privateFile] });
+		await isReady;
+		expect(errors.map((err) => [err.code, err.path])).toEqual([
+			["EACCES", privateFile],
+		]);
+		expect(missingErrors).toEqual([]);
+		expect(log).not.toHaveBeenCalled();
+	});
+
 	it("reports a file that cannot be stat'ed after it changed with ignorePermissionErrors: false", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
