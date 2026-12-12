@@ -1,5 +1,47 @@
 # watchpack
 
+## 2.7.0
+
+### Minor Changes
+
+- New `alwaysStat` option: the `change` event gets the `fs.Stats` of the changed path as fifth argument, like chokidar's `alwaysStat`. (by [@alexander-akait](https://github.com/alexander-akait) in [#400](https://github.com/webpack/watchpack/pull/400))
+
+- New `atomic` option: a file removed and written again within the delay (100 ms with `true`) is reported as one change instead of a removal and an addition, like chokidar's `atomic`. (by [@alexander-akait](https://github.com/alexander-akait) in [#401](https://github.com/webpack/watchpack/pull/401))
+
+- New `cwd` option: relative paths passed to `watch()` are resolved in it, and paths in events are reported relative to it, like chokidar's `cwd`. (by [@alexander-akait](https://github.com/alexander-akait) in [#403](https://github.com/webpack/watchpack/pull/403))
+
+- Watchpack emits an `error` event for the watcher and scan errors it used to only log. Without an `error` listener, they are still logged. (by [@alexander-akait](https://github.com/alexander-akait) in [#398](https://github.com/webpack/watchpack/pull/398))
+
+- New `ignoreInitial` option: with `ignoreInitial: false`, what exists when watching starts is reported as added before `ready`, like chokidar's default. (by [@alexander-akait](https://github.com/alexander-akait) in [#399](https://github.com/webpack/watchpack/pull/399))
+
+- feat: the `change` event of `Watchpack` passes a fourth argument, `kind`: `"add"`, `"add-dir"`, `"change"`, `"unlink"` or `"unlink-dir"`. A new `ready` event fires once the initial scans of a `watch()` call are done, so `getTimeInfoEntries()` is complete when it fires. (by [@alexander-akait](https://github.com/alexander-akait) in [#392](https://github.com/webpack/watchpack/pull/392))
+
+- `watch()` accepts plain paths, one or a list, and watches each as the file, directory or missing path it is when `watch()` runs. (by [@alexander-akait](https://github.com/alexander-akait) in [#394](https://github.com/webpack/watchpack/pull/394))
+
+### Patch Changes
+
+- fix: DirectoryWatcher runs rescans requested mid-scan, keeps watching a replaced directory, reports the removal of a watched directory, keeps NFD names on Linux, tracks entries that change between file and directory, routes removals by exact name when names differ only in case, bounds the removals it remembers, reports a missing directory as missing in time info, counts subdirectories for outdated-on-attach, and with `followSymlinks` follows links created while watching, stops at symlink cycles, and stops watching the targets of removed links. (by [@alexander-akait](https://github.com/alexander-akait) in [#385](https://github.com/webpack/watchpack/pull/385))
+
+- perf: DirectoryWatcher stats scanned entries synchronously instead of one async `lstat` each, cutting the CPU of initial scans and of polling. Scans yield to the event loop after 5 ms shared by all scans in a turn, and go back to async stats when a stat takes 0.5 ms or more (network mounts, cold disks), and to the async retry on `EBUSY`. Scans also build entry paths without normalizing each one, and change events for one file within an I/O poll share one `lstat`. (by [@alexander-akait](https://github.com/alexander-akait) in [#388](https://github.com/webpack/watchpack/pull/388))
+
+- fix: match `ignored` globs whose globstar ends a brace alternative or is followed by a brace group as before 2.6.4, match line terminators with a trailing globstar, and read nested brace groups. (by [@alexander-akait](https://github.com/alexander-akait) in [#381](https://github.com/webpack/watchpack/pull/381))
+
+- perf: use about half the memory per watched file. Watchers forward events through shared listener functions instead of closures per watcher, a closed watcher releases its DirectoryWatcher through a direct call instead of a `closed` listener, and a path with one watcher keeps it without a `Set`. On macOS and Windows, watchers started in one tick are planned together, so a scan that finds many subdirectories no longer starts direct watchers that a recursive one replaces at once. (by [@alexander-akait](https://github.com/alexander-akait) in [#389](https://github.com/webpack/watchpack/pull/389))
+
+- fix: `followSymlinks` resolves `..` in a link as the OS does, stops at symlink loops, watches each link once and treats a path below a file as no link. (by [@alexander-akait](https://github.com/alexander-akait) in [#382](https://github.com/webpack/watchpack/pull/382))
+
+- Keep the entry link of a symlink loop as a dependency of paths below it, and do not take a directory named like `..app` for a parent directory when following symlinks. (by [@alexander-akait](https://github.com/alexander-akait) in [#387](https://github.com/webpack/watchpack/pull/387))
+
+- Hand a symlinked directory over to another link when the watcher resolving it closes, and compare a symlink target's parent directory with the watched directory case-sensitively on Linux. (by [@alexander-akait](https://github.com/alexander-akait) in [#387](https://github.com/webpack/watchpack/pull/387))
+
+- fix: no crash on watch events without a filename, recursive watchers match paths regardless of case and Unicode normalization, recover from root deletion on Windows and fall back to direct watchers when the merge root cannot be watched, no merging across symlinked directories, and a directory watched with a trailing slash is the same directory. (by [@alexander-akait](https://github.com/alexander-akait) in [#383](https://github.com/webpack/watchpack/pull/383))
+
+- fix: report the content of a directory that appears in a watched directory. Files and directories created in it before watchpack could watch it, or moved in with it, now emit `change` (`add` / `add-dir`), whatever `startTime` is. (by [@alexander-akait](https://github.com/alexander-akait) in [#392](https://github.com/webpack/watchpack/pull/392))
+
+- A path added by a later `watch()` call with `startTime: 0` is reported as added even when a directory watcher that already scanned it is reused. (by [@alexander-akait](https://github.com/alexander-akait) in [#399](https://github.com/webpack/watchpack/pull/399))
+
+- fix: no `aggregated` event after `close()` or `pause()` in a `change` or `remove` listener, and `watch()` keeps the directory watchers the new watch still uses. (by [@alexander-akait](https://github.com/alexander-akait) in [#384](https://github.com/webpack/watchpack/pull/384))
+
 ## 2.6.4
 
 ### Patch Changes
