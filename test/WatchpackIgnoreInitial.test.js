@@ -32,19 +32,46 @@ const record = (wp) => {
 	return events;
 };
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+let settled = false;
+
+/**
+ * Creates a Watchpack that is closed after the test, also when it fails, so
+ * that one failure does not leave watchers open for the tests after it.
+ * Before the first one of a test, waits for the events of the files the test
+ * just created: macOS can report them after watching starts, as changes.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {Promise<InstanceType<typeof Watchpack>>} the watchpack
+ */
+const watchpack = async (options) => {
+	if (!settled) {
+		settled = true;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 1000);
+		});
+	}
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
 describe("ignoreInitial", () => {
 	beforeEach((done) => {
+		created = [];
+		settled = false;
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		testHelper.after(done);
 	});
 
 	it("reports nothing that exists by default", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const wp = await watchpack({ aggregateTimeout: 50 });
 		const events = record(wp);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
@@ -59,7 +86,7 @@ describe("ignoreInitial", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "b"));
 		testHelper.file("file");
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir"), path.join(fixtures, "file")]);
@@ -78,7 +105,7 @@ describe("ignoreInitial", () => {
 	it("lets a startTime passed to watch() take precedence", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")], { startTime: Date.now() + 10000 });
@@ -92,7 +119,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir("other");
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("other", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		let isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
@@ -110,7 +137,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
@@ -131,7 +158,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir(path.join("dir", "sub"));
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
@@ -157,7 +184,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const events = record(wp);
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
@@ -182,7 +209,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir(path.join("dir", "sub2"));
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
 		await isReady;
@@ -203,7 +230,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
 		await isReady;
@@ -224,7 +251,7 @@ describe("ignoreInitial", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "b"));
 		testHelper.file(path.join("dir", "c"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		const isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
 		await isReady;
@@ -248,8 +275,8 @@ describe("ignoreInitial", () => {
 		}
 		// the same options object shares the directory watcher and its scan
 		const options = { aggregateTimeout: 50, ignoreInitial: false };
-		const wp1 = new Watchpack(options);
-		const wp2 = new Watchpack(options);
+		const wp1 = await watchpack(options);
+		const wp2 = await watchpack(options);
 		const events = record(wp2);
 		const isReady = ready(wp2);
 		wp1.once("change", () => {
@@ -273,8 +300,8 @@ describe("ignoreInitial", () => {
 			testHelper.file(path.join("dir", name));
 		}
 		const options = { aggregateTimeout: 50, ignoreInitial: false };
-		const wp1 = new Watchpack(options);
-		const wp2 = new Watchpack(options);
+		const wp1 = await watchpack(options);
+		const wp2 = await watchpack(options);
 		const events = record(wp2);
 		const isReady = ready(wp2);
 		// the scan tells the watcher of the file first, then the directory's
@@ -296,7 +323,7 @@ describe("ignoreInitial", () => {
 	it("reports a known file watched in other casing where names ignore case", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		let isReady = ready(wp);
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		await isReady;
@@ -320,7 +347,7 @@ describe("ignoreInitial", () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
 		await isReady;
