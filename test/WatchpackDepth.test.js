@@ -115,6 +115,30 @@ describe("depth", () => {
 		}
 	});
 
+	it("leaves the entries below the depth out of the time info", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("dir", "sub", "deep"));
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		const a = path.join(dir, "a");
+		const deep = path.join(dir, "sub", "deep");
+		try {
+			const times = wp.getTimes();
+			expect(times[a]).toBeDefined();
+			expect(times[deep]).toBeUndefined();
+			const entries = wp.getTimeInfoEntries();
+			expect(entries.has(a)).toBe(true);
+			expect(entries.has(deep)).toBe(false);
+		} finally {
+			wp.close();
+		}
+	});
+
 	it("does not watch a subdirectory created below the depth", async () => {
 		testHelper.dir("dir");
 		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
@@ -171,6 +195,39 @@ describe("depth", () => {
 		wp.watch({ directories: [dir] });
 		await isReady;
 		expect(watchedDirectories(wp)).toEqual(["dir", path.join("dir", "sub")]);
+		wp.close();
+	});
+
+	it("lowers the depth of the levels below once a subdirectory is no longer watched itself", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub", "deep"));
+		testHelper.dir(path.join("dir", "sub", "deep", "deeper"));
+		const dir = path.join(fixtures, "dir");
+		const sub = path.join(dir, "sub");
+		const levels = [
+			"dir",
+			path.join("dir", "sub"),
+			path.join("dir", "sub", "deep"),
+		];
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 2 });
+		let isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual(levels);
+
+		isReady = ready(wp);
+		wp.watch({ directories: [dir, sub] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual([
+			...levels,
+			path.join("dir", "sub", "deep", "deeper"),
+		]);
+
+		isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual(levels);
 		wp.close();
 	});
 
@@ -261,6 +318,65 @@ describe("depth", () => {
 		testHelper.file(path.join("target", "f"));
 		expect(await aggregated).toEqual(new Set([b]));
 		wp.close();
+	});
+
+	it("hands a symlinked directory over to a waiting link, also when another link gave it up and could not take it back", async () => {
+		testHelper.dir("root");
+		for (const name of ["A", "B", "C"]) {
+			testHelper.dir(path.join("root", name));
+		}
+		testHelper.dir("target");
+		try {
+			for (const name of ["A", "B", "C"]) {
+				testHelper.symlinkDir(
+					path.join("root", name, "link"),
+					path.join(fixtures, "target"),
+				);
+			}
+		} catch (_err) {
+			// no symlinks here (Windows without the privilege)
+			return;
+		}
+		const root = path.join(fixtures, "root");
+		const [dirA, dirB, dirC] = ["A", "B", "C"].map((name) =>
+			path.join(root, name),
+		);
+		// one options object, so that the instances share their watchers
+		const options = { aggregateTimeout: 50, depth: 1, followSymlinks: true };
+		const settle = () =>
+			new Promise((resolve) => {
+				setTimeout(resolve, 300);
+			});
+		/**
+		 * @param {InstanceType<typeof Watchpack>} wp watchpack
+		 * @param {string[]} directories directories to watch
+		 */
+		const watch = async (wp, directories) => {
+			const isReady = ready(wp);
+			wp.watch({ directories });
+			await isReady;
+			await settle();
+		};
+		const wpA = new Watchpack(options);
+		const wpB = new Watchpack(options);
+		const wpC = new Watchpack(options);
+		// A follows its link, then gives it up
+		await watch(wpA, [root, dirA]);
+		await watch(wpA, [root]);
+		// B takes it, C waits for it
+		await watch(wpB, [root, dirB]);
+		await watch(wpC, [root, dirC]);
+		// A cannot take it back and waits, then gives up waiting
+		await watch(wpA, [root, dirA]);
+		await watch(wpA, [root]);
+		wpB.close();
+		await settle();
+
+		const aggregated = nextAggregated(wpC, 5000);
+		testHelper.file(path.join("target", "f"));
+		expect(await aggregated).toEqual(new Set([dirC]));
+		wpA.close();
+		wpC.close();
 	});
 
 	it("reports only the entries of a watched directory with depth 0", async () => {

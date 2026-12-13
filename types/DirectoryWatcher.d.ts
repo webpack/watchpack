@@ -344,7 +344,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	): [string | undefined, number, "add" | "add-dir"][];
 	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
-	 * @param {number=} depth how many levels of subdirectories count, all when undefined
+	 * @param {number=} depth how many levels of subdirectories count
 	 * @returns {number} the latest safe time or removal of this directory and, while nested watching, its subdirectories
 	 */
 	getSafeTime(
