@@ -6,6 +6,8 @@ const gracefulFs = require("graceful-fs");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
+const IS_OSX = require("os").platform() === "darwin";
+
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
@@ -98,21 +100,45 @@ const options = {
 	awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 50 },
 };
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+
+/**
+ * Creates a Watchpack that is closed after the test, also when it fails.
+ * @param {import("../lib").WatchOptions} watchOptions options
+ * @returns {InstanceType<typeof Watchpack>} the watchpack
+ */
+const create = (watchOptions) => {
+	const wp = new Watchpack(watchOptions);
+	created.push(wp);
+	return wp;
+};
+
+/**
+ * macOS reports the events of files a test just created also after
+ * watching starts: waits for them before a test records events.
+ * @returns {Promise<void>} resolves once the events are over
+ */
+const settle = () => sleep(IS_OSX ? 1000 : 0);
+
 describe("awaitWriteFinish", () => {
 	beforeEach((done) => {
+		created = [];
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		testHelper.after(done);
 	});
 
 	it("reports a file once it is written completely", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		const lastWrite = await writeSlowly(
@@ -131,10 +157,11 @@ describe("awaitWriteFinish", () => {
 
 	it("reports a change to a watched file once it is written completely", async () => {
 		testHelper.file("a");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "a")]);
 		await isReady;
+		await settle();
 		await sleep(100);
 		const events = record(wp);
 
@@ -150,10 +177,11 @@ describe("awaitWriteFinish", () => {
 
 	it("reports nothing for a file removed before it was written completely", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		await writeSlowly(path.join(fixtures, "dir", "a"), 2, 100);
@@ -167,10 +195,11 @@ describe("awaitWriteFinish", () => {
 	it("reports a file removed and written again slowly as one change with atomic", async () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
-		const wp = new Watchpack({ ...options, atomic: 500 });
+		const wp = create({ ...options, atomic: 500 });
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
+		await settle();
 		// events of the file just written may come late on some systems
 		await sleep(1000);
 		const events = record(wp);
@@ -196,13 +225,14 @@ describe("awaitWriteFinish", () => {
 
 	it("keeps a held change when paused", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack({
+		const wp = create({
 			aggregateTimeout: 50,
 			awaitWriteFinish: true,
 		});
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		testHelper.file(path.join("dir", "a"));
@@ -220,10 +250,11 @@ describe("awaitWriteFinish", () => {
 	it("drops a held change when its watched directory is removed", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 		/** @type {[Set<string>, Set<string>][]} */
 		const seen = [];
@@ -245,10 +276,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.dir("dir");
 		testHelper.dir("other");
 		testHelper.file("b");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		let isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		testHelper.file(path.join("dir", "a"));
@@ -259,6 +291,7 @@ describe("awaitWriteFinish", () => {
 			directories: [path.join(fixtures, "other")],
 		});
 		await isReady;
+		await settle();
 		await sleep(800);
 
 		expect(events).toEqual([]);
@@ -270,10 +303,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 		const lstat = jest
 			.spyOn(
@@ -302,13 +336,14 @@ describe("awaitWriteFinish", () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
 		// pollInterval defaults to 100
-		const wp = new Watchpack({
+		const wp = create({
 			aggregateTimeout: 50,
 			awaitWriteFinish: { stabilityThreshold: 200 },
 		});
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		// e.g. its removal event got lost
@@ -329,10 +364,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
 		const file = path.join(dir, "a");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		wp._onChange(dir, Date.now(), file, "rename", "add");
@@ -347,10 +383,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
@@ -365,13 +402,14 @@ describe("awaitWriteFinish", () => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({
+		const wp = create({
 			aggregateTimeout: 50,
 			awaitWriteFinish: { stabilityThreshold: 0, pollInterval: 0 },
 		});
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 		expect(
 			/** @type {{ _awaitWriteFinish: unknown }} */ (
@@ -394,10 +432,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
 		const file = path.join(dir, "a");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 		const fsWithLstat =
 			/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
@@ -443,10 +482,11 @@ describe("awaitWriteFinish", () => {
 	it("reports a dangling symlink that is not followed", async () => {
 		testHelper.dir("dir");
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const events = record(wp);
 
 		const changed = nextChange(wp);
@@ -464,10 +504,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
 		const file = path.join(dir, "a");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		/** @type {number[]} */
 		const times = [];
 		wp.on("change", (changed, mtime) => times.push(mtime));
@@ -486,10 +527,11 @@ describe("awaitWriteFinish", () => {
 		testHelper.file(path.join("dir", "a"));
 		const dir = path.join(fixtures, "dir");
 		const file = path.join(dir, "a");
-		const wp = new Watchpack(options);
+		const wp = create(options);
 		const isReady = ready(wp);
 		wp.watch([dir]);
 		await isReady;
+		await settle();
 		const lstat = jest
 			.spyOn(
 				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
@@ -528,7 +570,7 @@ describe("awaitWriteFinish", () => {
 	});
 
 	it("closes without held changes", () => {
-		const wp = new Watchpack({ awaitWriteFinish: true });
+		const wp = create({ awaitWriteFinish: true });
 		wp.close();
 
 		expect(wp.getAggregated().changes.size).toBe(0);
