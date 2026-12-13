@@ -80,7 +80,7 @@ wp.watch({ directories: [dir] });
  * @param {boolean[]} persistent persistent option of each Watchpack
  * @param {number} closeFirstAfter ms after ready to close the first one, -1 never
  * @param {string} script the child script
- * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and then exited normally within 2 s, well before its aggregated event; rejects when it failed
+ * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and then exited normally within 2 s, well before its aggregated event; rejects when it failed or did not get ready within 10 s
  */
 const run = (persistent, closeFirstAfter = -1, script = child) =>
 	new Promise((resolve, reject) => {
@@ -100,9 +100,16 @@ const run = (persistent, closeFirstAfter = -1, script = child) =>
 		let killed = false;
 		/** @type {NodeJS.Timeout | undefined} */
 		let timer;
+		// a child that never gets ready is killed, not left running
+		const readyTimer = setTimeout(() => {
+			killed = true;
+			proc.kill();
+			reject(new Error("child did not get ready"));
+		}, 10000);
 		proc.stdout.on("data", (data) => {
 			if (ready || !String(data).includes("ready")) return;
 			ready = true;
+			clearTimeout(readyTimer);
 			timer = setTimeout(
 				() => {
 					killed = true;
@@ -112,8 +119,12 @@ const run = (persistent, closeFirstAfter = -1, script = child) =>
 				2000 + Math.max(closeFirstAfter, 0),
 			);
 		});
-		proc.on("error", reject);
+		proc.on("error", (err) => {
+			clearTimeout(readyTimer);
+			reject(err);
+		});
 		proc.on("exit", (code, signal) => {
+			clearTimeout(readyTimer);
 			if (killed) return;
 			if (timer) clearTimeout(timer);
 			if (code !== 0 || signal !== null) {
