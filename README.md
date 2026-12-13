@@ -350,6 +350,37 @@ wp.watch(["/project/src", "/project/package.json", "/project/.env"]);
 // /project/.env         -> missing: reported once it is created
 ```
 
+## Changing what is watched: `add()`, `remove()`, `getWatched()`
+
+`watch()` replaces everything that is watched. To watch more paths, or fewer, and keep the others as they are:
+
+```js
+const wp = new Watchpack({ aggregateTimeout: 200 });
+wp.watch({
+	files: ["/project/src/index.js"],
+	directories: ["/project/src/components"],
+});
+
+wp.add("/project/src/utils"); // one path or a list, each watched as what it is
+wp.add({ files: ["/project/config.json"], missing: ["/project/.env"] });
+wp.add("/project/public", { startTime: 0 }); // with a start time of its own
+
+wp.remove("/project/src/utils"); // one path or a list
+wp.remove({ files: ["/project/config.json"] });
+
+wp.getWatched();
+// {
+//   files: ["/project/src/index.js"],
+//   directories: ["/project/src/components", "/project/public"],
+//   missing: ["/project/.env"]
+// }
+```
+
+- `add()` takes what `watch()` takes. A path that is watched already stays as it is: it is not scanned again and reports nothing again. Changes to the paths it adds are reported since the `startTime` of the last `watch()` call, unless it is given another one. It emits [`ready`](#ready) once their scans are done.
+- `remove()` takes paths, or `{ files, directories, missing }`, and stops watching them, whatever they are watched as. A path that is not watched is left alone.
+- `getWatched()` returns the watched paths as `watch()` takes them, so `wp.watch(wp.getWatched())` changes nothing. Ignored paths are not watched, and are not in it. With [`cwd`](#cwd), all three take and return paths relative to it.
+- `add()` and `remove()` return the instance: `wp.add("a").remove("b")`.
+
 ## Events
 
 ### `change`
@@ -437,14 +468,14 @@ Emitted after [`aggregateTimeout`](#aggregatetimeout) ms without another change.
 
 ```js
 wp.on("ready", () => {
-	// every path of the last watch() call has been scanned
+	// every path of the last watch() or add() call has been scanned
 	const entries = wp.getTimeInfoEntries(); // complete now
 	console.log(`watching ${entries.size} files and directories`);
 });
 wp.watch({ directories: ["/project/src"] });
 ```
 
-Emitted once the initial scans of a `watch()` call are done, including the subdirectories of watched directories and, with [`followSymlinks`](#options), the directories their symlinks point to. Changes found by those scans are emitted before it. It fires after every `watch()` call, but only for the latest one: a call made before the previous one was ready replaces it. It is always emitted asynchronously, so a listener added right after `watch()` still receives it. It is not emitted while paused or after `close()`.
+Emitted once the initial scans of a `watch()` or `add()` call are done, including the subdirectories of watched directories and, with [`followSymlinks`](#options), the directories their symlinks point to. Changes found by those scans are emitted before it. It fires after every `watch()` or `add()` call, but only for the latest one: a call made before the previous one was ready replaces it. It is always emitted asynchronously, so a listener added right after `watch()` still receives it. It is not emitted while paused or after `close()`.
 
 Wait for it before reading the time info:
 

@@ -244,6 +244,7 @@ declare class Watchpack extends EventEmitter<{
 	directoryWatchers: Map<string, WatchpackDirectoryWatcher>;
 	/** @type {Set<string>} */
 	_missing: Set<string>;
+	/** @type {number | undefined} */
 	startTime: number | undefined;
 	paused: boolean;
 	/** @type {Changes} */
@@ -272,6 +273,16 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {WeakSet<Error> | undefined} */
 	_emittedErrors: WeakSet<Error> | undefined;
 	_watchId: number;
+	/** @type {Map<string, Map<WatchpackFileWatcher | WatchpackDirectoryWatcher, { startTime: number }>>} */
+	_catchUps: Map<
+		string,
+		Map<
+			WatchpackFileWatcher | WatchpackDirectoryWatcher,
+			{
+				startTime: number;
+			}
+		>
+	>;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
 	_readyEmitted: number;
@@ -303,6 +314,113 @@ declare class Watchpack extends EventEmitter<{
 	 * @returns {void}
 	 */
 	watch(arg1: WatchMethodOptions): void;
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {this}
+	 */
+	add(
+		arg1: string | Iterable<string>,
+		arg2?: WatchPathsOptions | undefined,
+	): this;
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to watch too
+	 * @returns {this}
+	 */
+	add(arg1: WatchMethodOptions): this;
+	/**
+	 * A watcher that is kept reports the paths added to it from now on. The
+	 * change since the start time that a new watcher would report on attach
+	 * is reported for them, and not again for the paths it reported before.
+	 * @param {WatchpackFileWatcher | WatchpackDirectoryWatcher} w watcher
+	 * @param {string[]} before paths it reported before
+	 * @param {number | undefined} startTime start time
+	 */
+	_catchUp(
+		w: WatchpackFileWatcher | WatchpackDirectoryWatcher,
+		before: string[],
+		startTime: number | undefined,
+	): void;
+	/**
+	 * What a new watcher with the start time would get reported on attach.
+	 * @param {Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>} watcher watcher
+	 * @param {number} startTime start time
+	 * @returns {[string | undefined, number, EventType, ChangeKind][]} file, time, type and kind of each change
+	 */
+	_catchUpEvents(
+		watcher: Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>,
+		startTime: number,
+	): [string | undefined, number, EventType, ChangeKind][];
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths to stop watching
+	 * @returns {this}
+	 */
+	remove(arg1: string | Iterable<string>): this;
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to stop watching
+	 * @returns {this}
+	 */
+	remove(arg1: WatchMethodOptions): this;
+	/**
+	 * The paths watched now, as `watch()` takes them: `watch(getWatched())`
+	 * changes nothing. Ignored paths are not watched. With the `cwd` option,
+	 * paths are relative to it, as reported paths are.
+	 * @returns {{ files: string[], directories: string[], missing: string[] }} the watched paths
+	 */
+	getWatched(): {
+		files: string[];
+		directories: string[];
+		missing: string[];
+	};
+	/**
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, files or watch options
+	 * @param {Iterable<string> | WatchPathsOptions=} arg2 directories or options
+	 * @param {number=} arg3 startTime
+	 * @param {boolean=} noDefaultStartTime true to leave a missing start time undefined
+	 * @returns {{ files: Iterable<string>, directories: Iterable<string>, missing: Iterable<string>, startTime: number | undefined }} what to watch, paths resolved
+	 */
+	_parseWatchArgs(
+		arg1: string | Iterable<string> | WatchMethodOptions,
+		arg2?: (Iterable<string> | WatchPathsOptions) | undefined,
+		arg3?: number | undefined,
+		noDefaultStartTime?: boolean | undefined,
+	): {
+		files: Iterable<string>;
+		directories: Iterable<string>;
+		missing: Iterable<string>;
+		startTime: number | undefined;
+	};
+	/**
+	 * @param {Iterable<string>} files files
+	 * @param {Iterable<string>} directories directories
+	 * @param {Iterable<string>} missing missing paths
+	 * @returns {{ fileWatchersNeeded: Map<string, string | string[]>, directoryWatchersNeeded: Map<string, string | string[]>, missingFiles: Set<string> }} the watchers the paths need, by the path they watch, with the paths they report
+	 */
+	_neededWatchers(
+		files: Iterable<string>,
+		directories: Iterable<string>,
+		missing: Iterable<string>,
+	): {
+		fileWatchersNeeded: Map<string, string | string[]>;
+		directoryWatchersNeeded: Map<string, string | string[]>;
+		missingFiles: Set<string>;
+	};
+	/**
+	 * @param {Map<string, string | string[]>} fileWatchersNeeded file watchers to create
+	 * @param {Map<string, string | string[]>} directoryWatchersNeeded directory watchers to create
+	 * @param {number | undefined} startTime start time
+	 * @param {(WatchpackFileWatcher | WatchpackDirectoryWatcher)[]} unneeded watchers to close, once the new ones exist
+	 */
+	_createWatchers(
+		fileWatchersNeeded: Map<string, string | string[]>,
+		directoryWatchersNeeded: Map<string, string | string[]>,
+		startTime: number | undefined,
+		unneeded: (WatchpackFileWatcher | WatchpackDirectoryWatcher)[],
+	): void;
 	/**
 	 * Emits "ready" once the directory watchers of the latest `watch()` call
 	 * have done their initial scans, including the nested directories.
@@ -529,12 +647,12 @@ declare class WatchpackDirectoryWatcher {
 	/**
 	 * @param {Watchpack} watchpack watchpack
 	 * @param {Watcher<DirectoryWatcherEvents>} watcher watcher
-	 * @param {string} directories directories
+	 * @param {string | string[]} directories directories
 	 */
 	constructor(
 		watchpack: Watchpack,
 		watcher: Watcher<DirectoryWatcherEvents>,
-		directories: string,
+		directories: string | string[],
 	);
 	watchpack: Watchpack;
 	/** @type {string[]} */
