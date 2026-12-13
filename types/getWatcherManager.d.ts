@@ -44,11 +44,13 @@ declare class WatcherManager {
 	/**
 	 * @param {string} directory directory
 	 * @param {number=} startTime start time
+	 * @param {number=} depth how many levels of subdirectories are watched too, all by default
 	 * @returns {Watcher<DirectoryWatcherEvents>} watcher
 	 */
 	watchDirectory(
 		directory: string,
 		startTime?: number | undefined,
+		depth?: number | undefined,
 	): Watcher<DirectoryWatcherEvents>;
 }
 import DirectoryWatcher = require("./DirectoryWatcher");

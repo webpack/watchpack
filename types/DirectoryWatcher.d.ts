@@ -63,6 +63,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
 	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
 	lastWatchEvent: number;
+	lastRemoval: number;
 	initialScan: boolean;
 	/** @type {undefined | (() => void)[]} */
 	_readyCallbacks: undefined | (() => void)[];
@@ -71,6 +72,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
+	watchDepth: number;
 	/** @type {number | false} */
 	polledWatching: number | false;
 	/** @type {undefined | NodeJS.Timeout} */
@@ -202,6 +204,37 @@ declare class DirectoryWatcher extends EventEmitter<{
 		appeared?: boolean | undefined,
 	): void;
 	/**
+	 * @returns {boolean} true while subdirectories are watched too: a watcher of this directory itself asks for at least one level of them
+	 */
+	descends(): boolean;
+	/**
+	 * Watches as many levels of subdirectories as the watchers of this
+	 * directory itself ask for, after one of them was added or closed or
+	 * asks for another depth.
+	 */
+	updateNesting(): void;
+	/**
+	 * Watches the subdirectories, after nested watching started or the
+	 * watchers of this directory itself asked for subdirectories again.
+	 */
+	startDescending(): void;
+	/**
+	 * Stops watching the subdirectories, once no watcher of this directory
+	 * itself asks for them. The symlinked directories it followed are left to
+	 * other links.
+	 */
+	stopDescending(): void;
+	/**
+	 * Links of this directory that wait for another link to give up a
+	 * symlinked directory wait no more.
+	 */
+	leaveSymlinkWaiting(): void;
+	/**
+	 * Follows the symlinks among the known files, now or once the initial
+	 * scan is done.
+	 */
+	followSymlinksLater(): void;
+	/**
 	 * @param {boolean} flag true when nested, otherwise false
 	 */
 	setNestedWatching(flag: boolean): void;
@@ -292,11 +325,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/**
 	 * @param {string} target a target to watch
 	 * @param {number=} startTime start time
+	 * @param {number=} depth for this directory itself: how many levels of its subdirectories are watched too, all by default
 	 * @returns {Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>} watcher
 	 */
 	watch(
 		target: string,
 		startTime?: number | undefined,
+		depth?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
 	 * What is known about the target, as the initial scan reports it to a
@@ -309,9 +344,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 	): [string | undefined, number, "add" | "add-dir"][];
 	/**
 	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
-	 * @returns {number} the latest safe time of this directory and, while nested watching, its subdirectories
+	 * @param {number=} depth how many levels of subdirectories count
+	 * @returns {number} the latest safe time or removal of this directory and, while nested watching, its subdirectories
 	 */
-	getSafeTime(visited: Set<DirectoryWatcher>): number;
+	getSafeTime(
+		visited: Set<DirectoryWatcher>,
+		depth?: number | undefined,
+	): number;
 	/**
 	 * @param {EventType} eventType event type
 	 * @param {string=} filename filename
@@ -520,6 +559,7 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	 */
 	knownOnAttach: Set<string> | undefined;
 	seq: number;
+	depth: number;
 	/**
 	 * whom the listeners of this watcher forward events to, so that they
 	 * can be shared functions rather than closures per watcher

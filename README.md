@@ -73,6 +73,7 @@ const wp = new Watchpack({
 	atomic: false,
 	cwd: undefined,
 	ignorePermissionErrors: undefined,
+	depth: undefined,
 });
 ```
 
@@ -87,6 +88,7 @@ const wp = new Watchpack({
 | [`atomic`](#atomic)                                 | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.       |
 | [`cwd`](#cwd)                                       | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
 | [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                       | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
+| [`depth`](#depth)                                   | `number`                                                        | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
 
 ### `aggregateTimeout`
 
@@ -236,6 +238,22 @@ const wp = new Watchpack({ ignorePermissionErrors: false });
 wp.on("error", (err) => {
 	// EACCES: permission denied, scandir '/project/private'
 });
+```
+
+### `depth`
+
+How many levels of subdirectories of a directory passed to `watch()` are reported:
+
+- `0` reports the directory's own entries: its files, and its subdirectories as `add-dir` and `unlink-dir`.
+- `1` also reports the entries of those subdirectories, and so on.
+- Without the option, every level is reported.
+
+Like chokidar, watchpack does not watch subdirectories below that depth, so they cost no watchers, and the time info methods do not include their entries. A change below that depth emits no `change` event and does not put the watched directory in the `aggregated` sets, also when the subdirectory is watched because it is passed to `watch()` itself. The option has the same name as chokidar's option.
+
+```js
+// report /project/src/index.js, but not /project/src/utils/path.js
+const wp = new Watchpack({ depth: 0 });
+wp.watch({ directories: ["/project/src"] });
 ```
 
 ## Watching: `watch()`
