@@ -609,6 +609,9 @@ describe("DirectoryWatcher", () => {
 						};
 						/** @type {NodeJS.Timeout[]} */
 						const timers = [];
+						// `hasRef()` needs Node.js 11: watch `unref()` calls instead
+						/** @type {Set<NodeJS.Timeout>} */
+						const unrefed = new Set();
 						const originalSetTimeout = global.setTimeout;
 						const spy = jest
 							.spyOn(global, "setTimeout")
@@ -618,7 +621,14 @@ describe("DirectoryWatcher", () => {
 									/** @type {number=} */ delay,
 								) => {
 									const timer = originalSetTimeout(callback, delay);
-									if (delay === 100) timers.push(timer);
+									if (delay === 100) {
+										timers.push(timer);
+										const unref = timer.unref.bind(timer);
+										timer.unref = () => {
+											unrefed.add(timer);
+											return unref();
+										};
+									}
 									return timer;
 								},
 							);
@@ -630,7 +640,7 @@ describe("DirectoryWatcher", () => {
 							/** @type {any} */ (fs).lstat = originalLstat;
 							a.close();
 							expect(timers.length).toBeGreaterThan(0);
-							expect(timers.map((timer) => timer.hasRef())).toEqual(
+							expect(timers.map((timer) => !unrefed.has(timer))).toEqual(
 								timers.map(() => persistent),
 							);
 							done();
