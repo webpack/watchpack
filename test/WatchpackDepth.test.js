@@ -483,6 +483,7 @@ describe("depth", () => {
 		await isReady;
 		expect(events.sort()).toEqual(
 			[
+				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
 				`add-dir ${path.join("dir", "sub")}`,
 			].sort(),

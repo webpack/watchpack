@@ -181,7 +181,7 @@ wp.on("ready", () => {
 wp.watch(["/project/src"]);
 ```
 
-By default, watchpack reports only what changes after watching starts. With `ignoreInitial: false`, the initial scan reports every file inside watched directories as `add`, every directory as `add-dir`, and every watched file as `add`, before [`ready`](#ready), like chokidar's default. It is the same as passing `startTime: 0` to `watch()`; a `startTime` passed to `watch()` takes precedence. A later `watch()` call reports only the paths it adds.
+By default, watchpack reports only what changes after watching starts. With `ignoreInitial: false`, the initial scan reports every watched directory that exists and every directory inside it as `add-dir`, the watched directory first, every file inside them as `add`, and every watched file as `add`, before [`ready`](#ready), like chokidar's default. It is the same as passing `startTime: 0` to `watch()`; a `startTime` passed to `watch()` takes precedence. A later `watch()` call reports only the paths it adds.
 
 ### `alwaysStat`
 
