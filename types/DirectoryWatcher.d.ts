@@ -15,6 +15,7 @@ export = DirectoryWatcher;
  * @property {IgnoredFunction=} ignored ignore some files from watching (glob pattern or regexp)
  * @property {number | boolean=} poll true when need to enable polling mode for watching, otherwise false
  * @property {boolean=} ignorePermissionErrors false to report errors for entries that cannot be read for lack of permission
+ * @property {boolean=} persistent false when watching must not keep the process running, otherwise true
  */
 /**
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
@@ -71,6 +72,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_pendingReady: undefined | Set<() => void>;
 	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
+	persistent: boolean;
 	nestedWatching: boolean;
 	watchDepth: number;
 	/** @type {number | false} */
@@ -695,4 +697,8 @@ type DirectoryWatcherOptions = {
 	 * false to report errors for entries that cannot be read for lack of permission
 	 */
 	ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent?: boolean | undefined;
 };

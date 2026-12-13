@@ -55,18 +55,40 @@ const wps = persistent.map((p) => {
 });
 `;
 
+// Watches the directory with a non-persistent Watchpack and `atomic`, removes
+// a file once ready and says "ready" once the removal is held, which leaves
+// the atomic timer pending for 5 s
+const atomicChild = `
+const fs = require("fs");
+const path = require("path");
+const Watchpack = require(process.argv[1]);
+const dir = process.argv[2];
+const wp = new Watchpack({ aggregateTimeout: 50, atomic: 5000, persistent: false });
+// keeps the process running until the removal is held
+const keepRunning = setInterval(() => {
+	if (wp._heldRemovals === undefined || wp._heldRemovals.size === 0) return;
+	clearInterval(keepRunning);
+	process.stdout.write("ready\\n");
+}, 10);
+wp.once("ready", () => {
+	fs.unlinkSync(path.join(dir, "a"));
+});
+wp.watch({ directories: [dir] });
+`;
+
 /**
  * @param {boolean[]} persistent persistent option of each Watchpack
  * @param {number} closeFirstAfter ms after ready to close the first one, -1 never
+ * @param {string} script the child script
  * @returns {Promise<{ ready: boolean, exited: boolean }>} whether the child got ready and then exited normally within 2 s, well before its aggregated event; rejects when it failed
  */
-const run = (persistent, closeFirstAfter = -1) =>
+const run = (persistent, closeFirstAfter = -1, script = child) =>
 	new Promise((resolve, reject) => {
 		const proc = spawn(
 			process.execPath,
 			[
 				"-e",
-				child,
+				script,
 				path.join(__dirname, "../lib"),
 				path.join(fixtures, "dir"),
 				JSON.stringify(persistent),
@@ -141,6 +163,13 @@ describe("persistent option in a child process", () => {
 
 	it("keeps the process running while another watcher of the same directory is persistent", async () => {
 		expect(await run([false, true])).toEqual({ ready: true, exited: false });
+	});
+
+	it("lets the process exit with persistent: false, even with a removal held by atomic", async () => {
+		expect(await run([false], -1, atomicChild)).toEqual({
+			ready: true,
+			exited: true,
+		});
 	});
 
 	it("lets the process exit once the persistent watcher of the same directory is closed", async () => {
