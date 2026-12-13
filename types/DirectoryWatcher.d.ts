@@ -72,6 +72,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_pendingSymlinks: number;
 	ignored: import("./index").IgnoredFunction;
 	nestedWatching: boolean;
+	watchDepth: number;
 	/** @type {number | false} */
 	polledWatching: number | false;
 	/** @type {undefined | NodeJS.Timeout} */
@@ -203,6 +204,12 @@ declare class DirectoryWatcher extends EventEmitter<{
 		appeared?: boolean | undefined,
 	): void;
 	/**
+	 * Watches as many levels of subdirectories as the watchers of this
+	 * directory itself ask for, after one of them was added or closed or
+	 * asks for another depth.
+	 */
+	updateNesting(): void;
+	/**
 	 * @param {boolean} flag true when nested, otherwise false
 	 */
 	setNestedWatching(flag: boolean): void;
@@ -293,11 +300,13 @@ declare class DirectoryWatcher extends EventEmitter<{
 	/**
 	 * @param {string} target a target to watch
 	 * @param {number=} startTime start time
+	 * @param {number=} depth for this directory itself: how many levels of its subdirectories are watched too, all by default
 	 * @returns {Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>} watcher
 	 */
 	watch(
 		target: string,
 		startTime?: number | undefined,
+		depth?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
 	/**
 	 * What is known about the target, as the initial scan reports it to a
@@ -525,6 +534,7 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	 */
 	knownOnAttach: Set<string> | undefined;
 	seq: number;
+	depth: number;
 	/**
 	 * whom the listeners of this watcher forward events to, so that they
 	 * can be shared functions rather than closures per watcher

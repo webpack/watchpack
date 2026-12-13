@@ -83,6 +83,97 @@ describe("depth", () => {
 		testHelper.after(done);
 	});
 
+	/**
+	 * @param {InstanceType<typeof Watchpack>} wp watchpack
+	 * @returns {string[]} the watched directories, relative to the fixtures
+	 */
+	const watchedDirectories = (wp) =>
+		[...wp.watcherManager.directoryWatchers.keys()]
+			.map((directory) => path.relative(fixtures, directory))
+			.filter((directory) => directory && !directory.startsWith(".."))
+			.sort();
+
+	it("does not watch subdirectories below the depth", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub", "deep"));
+		testHelper.dir(path.join("dir", "sub", "deep", "deeper"));
+		for (const [depth, expected] of [
+			[0, ["dir"]],
+			[1, ["dir", path.join("dir", "sub")]],
+			[2, ["dir", path.join("dir", "sub"), path.join("dir", "sub", "deep")]],
+		]) {
+			const wp = new Watchpack({
+				aggregateTimeout: 50,
+				depth: /** @type {number} */ (depth),
+			});
+			const isReady = ready(wp);
+			wp.watch({ directories: [path.join(fixtures, "dir")] });
+			await isReady;
+			expect(watchedDirectories(wp)).toEqual(expected);
+			wp.close();
+		}
+	});
+
+	it("does not watch a subdirectory created below the depth", async () => {
+		testHelper.dir("dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const events = record(wp);
+		const isReady = ready(wp);
+		wp.watch({ directories: [path.join(fixtures, "dir")] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		const added = changeOf(wp, path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub"));
+		await added;
+		testHelper.file(path.join("dir", "sub", "a"));
+		await new Promise((resolve) => {
+			setTimeout(resolve, 500);
+		});
+		expect(events).toEqual([`add-dir ${path.join("dir", "sub")}`]);
+		expect(watchedDirectories(wp)).toEqual(["dir"]);
+		wp.close();
+	});
+
+	it("watches deeper while a subdirectory is watched itself, and reports only what is shallow enough", async () => {
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub", "deep"));
+		const dir = path.join(fixtures, "dir");
+		const sub = path.join(dir, "sub");
+		const wp = new Watchpack({ aggregateTimeout: 50, depth: 1 });
+		let isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual(["dir", path.join("dir", "sub")]);
+
+		// one level below the subdirectory, two below the directory
+		isReady = ready(wp);
+		wp.watch({ directories: [dir, sub] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual([
+			"dir",
+			path.join("dir", "sub"),
+			path.join("dir", "sub", "deep"),
+		]);
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		const aggregated = new Promise((resolve) => {
+			wp.once("aggregated", (changes) => resolve(changes));
+		});
+		testHelper.file(path.join("dir", "sub", "deep", "a"));
+		expect(await aggregated).toEqual(new Set([sub]));
+
+		isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		expect(watchedDirectories(wp)).toEqual(["dir", path.join("dir", "sub")]);
+		wp.close();
+	});
+
 	it("reports only the entries of a watched directory with depth 0", async () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
@@ -167,7 +258,9 @@ describe("depth", () => {
 		const options = { aggregateTimeout: 50, depth: 0 };
 		const wp1 = new Watchpack(options);
 		const isReady = ready(wp1);
-		wp1.watch([path.join(fixtures, "dir")]);
+		// the subdirectory is not watched below the directory with depth 0,
+		// only when it is passed itself
+		wp1.watch([path.join(fixtures, "dir"), path.join(fixtures, "dir", "sub")]);
 		await isReady;
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
@@ -210,7 +303,7 @@ describe("depth", () => {
 		const options = { aggregateTimeout: 50, depth: 0 };
 		const wp1 = new Watchpack(options);
 		const isReady = ready(wp1);
-		wp1.watch([path.join(fixtures, "dir")]);
+		wp1.watch([path.join(fixtures, "dir"), path.join(fixtures, "dir", "sub")]);
 		await isReady;
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);

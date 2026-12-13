@@ -248,9 +248,7 @@ How many levels of subdirectories of a directory passed to `watch()` are reporte
 - `1` also reports the entries of those subdirectories, and so on.
 - Without the option, every level is reported.
 
-A change below that depth emits no `change` event and does not put the watched directory in the `aggregated` sets. The option has the same name as chokidar's option.
-
-It filters what is reported. Subdirectories are still watched as before, and the time info methods still include their entries.
+Like chokidar, watchpack does not watch subdirectories below that depth, so they cost no watchers, and the time info methods do not include their entries. A change below that depth emits no `change` event and does not put the watched directory in the `aggregated` sets, also when the subdirectory is watched because it is passed to `watch()` itself. The option has the same name as chokidar's option.
 
 ```js
 // report /project/src/index.js, but not /project/src/utils/path.js

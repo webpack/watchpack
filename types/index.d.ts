@@ -67,6 +67,7 @@ type WatchOptions = WatcherOptions & {
 	alwaysStat?: boolean;
 	atomic?: boolean | number;
 	cwd?: string;
+	depth?: number;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -229,6 +230,8 @@ declare class Watchpack extends EventEmitter<{
 	_heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
 	/** @type {string | undefined} */
 	_cwd: string | undefined;
+	/** @type {number | undefined} */
+	_depth: number | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
