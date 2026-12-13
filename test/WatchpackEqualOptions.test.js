@@ -71,7 +71,9 @@ describe("Watchpack instances with equal options", () => {
 		expect(shared({ ignored: [/a/y] }, { ignored: [/a/y] })).toBe(false);
 		expect(shared({ ignored: [/a/g] }, { ignored: [/b/g] })).toBe(false);
 		expect(shared({ ignored: [/a/g] }, { ignored: [] })).toBe(false);
-		expect(shared({ ignored: [ignored] }, { ignored: [ignored] })).toBe(false);
+		// not an item the types allow, which ignored still takes
+		const items = /** @type {string[]} */ (/** @type {unknown} */ ([ignored]));
+		expect(shared({ ignored: items }, { ignored: items })).toBe(false);
 	});
 
 	describe("on a rebuild", () => {
