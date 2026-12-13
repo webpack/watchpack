@@ -392,9 +392,23 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	forgetPermissionError(itemPath: string): void;
 	/**
+	 * Collects the permission errors kept for the entries of this directory
+	 * and, while nested watching, of its subdirectories, as their errors reach
+	 * the watchers of this directory too.
+	 * @param {Set<NodeJS.ErrnoException>} errors the errors found
+	 * @param {number} depth how many levels of subdirectories count
+	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
+	 */
+	collectPermissionErrors(
+		errors: Set<NodeJS.ErrnoException>,
+		depth: number,
+		visited: Set<DirectoryWatcher>,
+	): void;
+	/**
 	 * Passes the permission errors reported before a watcher attached to it,
 	 * as the scan that found them does not report them again: for the watched
-	 * entry, or for a watcher of this directory, for every entry in it.
+	 * entry, or for a watcher of this directory, for every entry in it and in
+	 * the subdirectories it watches.
 	 * @param {AnyWatcher} watcher a watcher that attached now
 	 */
 	replayPermissionErrors(watcher: AnyWatcher): void;

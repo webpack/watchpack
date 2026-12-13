@@ -432,29 +432,72 @@ describe("ignorePermissionErrors", () => {
 		};
 
 		it("reports the error of a file to a watchpack that watches it later", async () => {
-			const { file } = await scanFirst();
+			const { file, firstErrors } = await scanFirst();
 			const late = await watchpack(options);
 			const errors = recordErrors(late);
 			const isReady = ready(late);
 			late.watch({ files: [file] });
 			await isReady;
 			await settle();
-			expect(errors.map((err) => [err.code, err.path])).toEqual([
-				["EACCES", file],
-			]);
+			// a poll can fail again and report a new error, so look for the
+			// error the first watchpack got
+			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
 		});
 
 		it("reports the errors in a directory to a watchpack that watches it later", async () => {
-			const { file, dir } = await scanFirst();
+			const { dir, firstErrors } = await scanFirst();
 			const late = await watchpack(options);
 			const errors = recordErrors(late);
 			const isReady = ready(late);
 			late.watch({ directories: [dir] });
 			await isReady;
 			await settle();
-			expect(errors.map((err) => [err.code, err.path])).toEqual([
-				["EACCES", file],
+			// a poll can fail again and report a new error, so look for the
+			// error the first watchpack got
+			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+		});
+
+		it("reports the error of an unreadable directory to a watchpack that watches it later", async () => {
+			testHelper.dir("dir");
+			const dir = path.join(fixtures, "dir");
+			denyAccess("readdir", dir);
+			const first = await watchpack(options);
+			const firstErrors = recordErrors(first);
+			let isReady = ready(first);
+			first.watch({ directories: [dir] });
+			await isReady;
+			expect(firstErrors.map((err) => [err.code, err.path])).toEqual([
+				["EACCES", dir],
 			]);
+			const late = await watchpack(options);
+			const errors = recordErrors(late);
+			isReady = ready(late);
+			late.watch({ directories: [dir] });
+			await isReady;
+			await settle();
+			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+		});
+
+		it("reports the errors in a subdirectory to a watchpack that watches the directory later", async () => {
+			testHelper.dir("dir");
+			testHelper.dir(path.join("dir", "sub"));
+			testHelper.file(path.join("dir", "sub", "a"));
+			const dir = path.join(fixtures, "dir");
+			const file = path.join(dir, "sub", "a");
+			denyAccess("lstat", file);
+			const first = await watchpack(options);
+			const firstErrors = recordErrors(first);
+			let isReady = ready(first);
+			first.watch({ directories: [dir] });
+			await isReady;
+			expect(firstErrors.map((err) => err.path)).toEqual([file]);
+			const late = await watchpack(options);
+			const errors = recordErrors(late);
+			isReady = ready(late);
+			late.watch({ directories: [dir] });
+			await isReady;
+			await settle();
+			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
 		});
 
 		it("does not report an error again to the watchpack that got it", async () => {
