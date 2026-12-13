@@ -229,7 +229,7 @@ wp.watch({ directories: ["src"] });
 
 When a scan or a check of a changed entry cannot read a file or directory for lack of permission (`EACCES`), the entry is handled as missing. By default, nothing else is reported for it.
 
-With `ignorePermissionErrors: false`, such an `EACCES` error is also emitted as an [`error`](#error) event. Without an `error` listener, it is logged. The entry is still handled as missing. Entries matched by [`ignored`](#ignored) are not reported.
+With `ignorePermissionErrors: false`, such an `EACCES` error is also emitted as an [`error`](#error) event. Without an `error` listener, it is logged. The entry is still handled as missing. Entries matched by [`ignored`](#ignored) are not reported. A `Watchpack` instance that starts watching such an entry, or its directory, after the error was found gets it too, once; an entry that can be read again or is gone no longer counts.
 
 An error of the native watcher itself, e.g. when a watched directory cannot be watched, is reported as an `error` event whatever this option says, as before.
 
