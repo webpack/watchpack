@@ -100,6 +100,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	scanAgain: boolean;
 	scanAgainInitial: boolean;
 	exists: boolean;
+	_listed: boolean;
 	removalReported: boolean;
 	/** @type {string[] | undefined} */
 	realChain: string[] | undefined;
@@ -336,6 +337,11 @@ declare class DirectoryWatcher extends EventEmitter<{
 		startTime?: number | undefined,
 		depth?: number | undefined,
 	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
+	/**
+	 * Reports the directory itself as added to its watchers with start time 0,
+	 * once the first listing found it.
+	 */
+	reportAddedToStartTimeZero(): void;
 	/**
 	 * What is known about the target, as the initial scan reports it to a
 	 * watcher that attached with start time 0.
