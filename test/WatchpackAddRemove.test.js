@@ -382,6 +382,51 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.close();
 	});
 
+	it("remove from a listener stops the catch-up add is reporting", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "f"));
+		testHelper.file(path.join("dir", "g"));
+		testHelper.symlinkDir("link", "dir");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const isReady = ready(wp);
+		// watches "dir" too, for the link
+		wp.watch({ directories: [abs("link")], startTime: 0 });
+		await isReady;
+		await tick(500);
+		/** @type {string[]} */
+		const changes = [];
+		wp.on("change", (file) => {
+			changes.push(path.relative(fixtures, file));
+			wp.remove(abs("dir"));
+		});
+		wp.add({ directories: [abs("dir")], startTime: 0 });
+		await tick(1000);
+		expect(changes).toHaveLength(1);
+		wp.close();
+	});
+
+	it("watch() keeps the catch-up add queued for a path it still watches", async () => {
+		testHelper.file("a");
+		testHelper.symlinkFile("link", "a");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const changes = recordChanges(wp);
+		const startTime = Date.now();
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("a")], startTime });
+		await isReady;
+		testHelper.file("a");
+		await waitFor(() => changes.includes("a"));
+		await tick(500);
+		changes.length = 0;
+		wp.add({ files: [abs("link")], startTime });
+		wp.watch({ ...wp.getWatched(), startTime });
+		await waitFor(() => changes.includes("link"));
+		expect(changes).toEqual(["link"]);
+		wp.close();
+	});
+
 	it("takes and returns paths relative to cwd", async () => {
 		testHelper.dir("dir");
 		testHelper.file("a");

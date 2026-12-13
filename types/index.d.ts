@@ -273,8 +273,13 @@ declare class Watchpack extends EventEmitter<{
 	/** @type {WeakSet<Error> | undefined} */
 	_emittedErrors: WeakSet<Error> | undefined;
 	_watchId: number;
-	/** @type {Map<string, symbol>} */
-	_catchUps: Map<string, symbol>;
+	/** @type {Map<string, { startTime: number }>} */
+	_catchUps: Map<
+		string,
+		{
+			startTime: number;
+		}
+	>;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
 	_readyEmitted: number;
