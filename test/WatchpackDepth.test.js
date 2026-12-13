@@ -5,6 +5,9 @@ const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
+
+const IS_OSX = require("os").platform() === "darwin";
+
 const testHelper = new TestHelper(fixtures);
 
 // eslint-disable-next-line jest/no-confusing-set-timeout
@@ -74,12 +77,39 @@ const noticed = async (wp, directory, name, since) => {
 	}
 };
 
+/** @type {InstanceType<typeof Watchpack>[]} */
+let created = [];
+
+/**
+ * Creates a watchpack that is closed after the test, also when the test
+ * fails, so that it leaves no watchers to the next tests.
+ * @param {import("../lib").WatchOptions} options options
+ * @returns {InstanceType<typeof Watchpack>} the watchpack
+ */
+const create = (options) => {
+	const wp = new Watchpack(options);
+	created.push(wp);
+	return wp;
+};
+
+/**
+ * macOS reports the events of files a test just created also after
+ * watching starts: waits for them before a test that counts events.
+ * @returns {Promise<void>} resolves once the events are over
+ */
+const settle = () =>
+	new Promise((resolve) => {
+		setTimeout(resolve, IS_OSX ? 1000 : 0);
+	});
+
 describe("depth", () => {
 	beforeEach((done) => {
+		created = [];
 		testHelper.before(done);
 	});
 
 	afterEach((done) => {
+		for (const wp of created) wp.close();
 		testHelper.after(done);
 	});
 
@@ -103,7 +133,7 @@ describe("depth", () => {
 			[1, ["dir", path.join("dir", "sub")]],
 			[2, ["dir", path.join("dir", "sub"), path.join("dir", "sub", "deep")]],
 		]) {
-			const wp = new Watchpack({
+			const wp = create({
 				aggregateTimeout: 50,
 				depth: /** @type {number} */ (depth),
 			});
@@ -121,7 +151,7 @@ describe("depth", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "deep"));
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const wp = create({ aggregateTimeout: 50, depth: 0 });
 		const isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
@@ -141,7 +171,7 @@ describe("depth", () => {
 
 	it("does not watch a subdirectory created below the depth", async () => {
 		testHelper.dir("dir");
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		const wp = create({ aggregateTimeout: 50, depth: 0 });
 		const events = record(wp);
 		const isReady = ready(wp);
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
@@ -167,7 +197,7 @@ describe("depth", () => {
 		testHelper.dir(path.join("dir", "sub", "deep"));
 		const dir = path.join(fixtures, "dir");
 		const sub = path.join(dir, "sub");
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 1 });
+		const wp = create({ aggregateTimeout: 50, depth: 1 });
 		let isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
@@ -210,7 +240,7 @@ describe("depth", () => {
 			path.join("dir", "sub"),
 			path.join("dir", "sub", "deep"),
 		];
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 2 });
+		const wp = create({ aggregateTimeout: 50, depth: 2 });
 		let isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
@@ -259,7 +289,7 @@ describe("depth", () => {
 			return;
 		}
 		const dir = path.join(fixtures, "dir");
-		const wp = new Watchpack({
+		const wp = create({
 			aggregateTimeout: 50,
 			depth: 0,
 			followSymlinks: true,
@@ -299,7 +329,7 @@ describe("depth", () => {
 		const root = path.join(fixtures, "root");
 		const a = path.join(root, "A");
 		const b = path.join(root, "B");
-		const wp = new Watchpack({
+		const wp = create({
 			aggregateTimeout: 50,
 			depth: 1,
 			followSymlinks: true,
@@ -343,7 +373,7 @@ describe("depth", () => {
 		);
 		// one options object, so that the instances share their watchers
 		const options = { aggregateTimeout: 50, depth: 1, followSymlinks: true };
-		const settle = () =>
+		const pause = () =>
 			new Promise((resolve) => {
 				setTimeout(resolve, 300);
 			});
@@ -355,11 +385,11 @@ describe("depth", () => {
 			const isReady = ready(wp);
 			wp.watch({ directories });
 			await isReady;
-			await settle();
+			await pause();
 		};
-		const wpA = new Watchpack(options);
-		const wpB = new Watchpack(options);
-		const wpC = new Watchpack(options);
+		const wpA = create(options);
+		const wpB = create(options);
+		const wpC = create(options);
 		// A follows its link, then gives it up
 		await watch(wpA, [root, dirA]);
 		await watch(wpA, [root]);
@@ -373,7 +403,7 @@ describe("depth", () => {
 		await watch(wpC, [root]);
 		await watch(wpC, [root, dirC]);
 		wpB.close();
-		await settle();
+		await pause();
 
 		const aggregated = nextAggregated(wpC, 5000);
 		testHelper.file(path.join("target", "f"));
@@ -385,7 +415,8 @@ describe("depth", () => {
 	it("reports only the entries of a watched directory with depth 0", async () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		await settle();
+		const wp = create({ aggregateTimeout: 50, depth: 0 });
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
@@ -417,7 +448,8 @@ describe("depth", () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
 		testHelper.dir(path.join("dir", "sub", "sub2"));
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 1 });
+		await settle();
+		const wp = create({ aggregateTimeout: 50, depth: 1 });
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
@@ -443,7 +475,8 @@ describe("depth", () => {
 		testHelper.dir(path.join("dir", "sub"));
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "b"));
-		const wp = new Watchpack({ aggregateTimeout: 50, depth: 0 });
+		await settle();
+		const wp = create({ aggregateTimeout: 50, depth: 0 });
 		const events = record(wp);
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")], { startTime: 0 });
@@ -465,7 +498,7 @@ describe("depth", () => {
 		testHelper.file(path.join("dir", "sub", "deep", "b"));
 		// the same options object shares the directory watchers
 		const options = { aggregateTimeout: 50, depth: 1 };
-		const wp1 = new Watchpack(options);
+		const wp1 = create(options);
 		const isReady = ready(wp1);
 		// the deep directory is two levels below the directory, it is only
 		// watched as the subdirectory is passed itself
@@ -478,7 +511,7 @@ describe("depth", () => {
 		const startTime = Date.now();
 		testHelper.file(path.join("dir", "sub", "deep", "b"));
 		await noticed(wp1, path.join("dir", "sub", "deep"), "b", startTime);
-		const wp2 = new Watchpack(options);
+		const wp2 = create(options);
 		let events = record(wp2);
 		let isReady2 = ready(wp2);
 		wp2.watch({ directories: [path.join(fixtures, "dir")], startTime });
@@ -491,7 +524,7 @@ describe("depth", () => {
 
 		testHelper.file(path.join("dir", "a"));
 		await noticed(wp1, "dir", "a", startTime);
-		const wp3 = new Watchpack(options);
+		const wp3 = create(options);
 		events = record(wp3);
 		isReady2 = ready(wp3);
 		wp3.watch({ directories: [path.join(fixtures, "dir")], startTime });
@@ -510,7 +543,7 @@ describe("depth", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "b"));
 		const options = { aggregateTimeout: 50, depth: 0 };
-		const wp1 = new Watchpack(options);
+		const wp1 = create(options);
 		const isReady = ready(wp1);
 		wp1.watch([path.join(fixtures, "dir"), path.join(fixtures, "dir", "sub")]);
 		await isReady;
@@ -532,7 +565,7 @@ describe("depth", () => {
 				setTimeout(resolve, 10);
 			});
 		}
-		const wp2 = new Watchpack(options);
+		const wp2 = create(options);
 		const events = record(wp2);
 		const isReady2 = ready(wp2);
 		wp2.watch({ directories: [path.join(fixtures, "dir")], startTime });
@@ -551,7 +584,7 @@ describe("depth", () => {
 		testHelper.file(path.join("dir", "a"));
 		testHelper.file(path.join("dir", "sub", "b"));
 		const options = { aggregateTimeout: 50, depth: 0 };
-		const wp1 = new Watchpack(options);
+		const wp1 = create(options);
 		const isReady = ready(wp1);
 		wp1.watch([path.join(fixtures, "dir")]);
 		await isReady;
@@ -571,7 +604,7 @@ describe("depth", () => {
 				setTimeout(resolve, 10);
 			});
 		}
-		const wp2 = new Watchpack(options);
+		const wp2 = create(options);
 		const events = record(wp2);
 		const isReady2 = ready(wp2);
 		wp2.watch({ directories: [path.join(fixtures, "dir")], startTime });
