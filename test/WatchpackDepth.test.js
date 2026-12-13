@@ -369,6 +369,9 @@ describe("depth", () => {
 		// A cannot take it back and waits, then gives up waiting
 		await watch(wpA, [root, dirA]);
 		await watch(wpA, [root]);
+		// C, the only one waiting now, gives up waiting and waits again
+		await watch(wpC, [root]);
+		await watch(wpC, [root, dirC]);
 		wpB.close();
 		await settle();
 
@@ -457,14 +460,15 @@ describe("depth", () => {
 	it("only catches up on attach with changes shallow enough", async () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
+		testHelper.dir(path.join("dir", "sub", "deep"));
 		testHelper.file(path.join("dir", "a"));
-		testHelper.file(path.join("dir", "sub", "b"));
+		testHelper.file(path.join("dir", "sub", "deep", "b"));
 		// the same options object shares the directory watchers
-		const options = { aggregateTimeout: 50, depth: 0 };
+		const options = { aggregateTimeout: 50, depth: 1 };
 		const wp1 = new Watchpack(options);
 		const isReady = ready(wp1);
-		// the subdirectory is not watched below the directory with depth 0,
-		// only when it is passed itself
+		// the deep directory is two levels below the directory, it is only
+		// watched as the subdirectory is passed itself
 		wp1.watch([path.join(fixtures, "dir"), path.join(fixtures, "dir", "sub")]);
 		await isReady;
 		await new Promise((resolve) => {
@@ -472,8 +476,8 @@ describe("depth", () => {
 		});
 
 		const startTime = Date.now();
-		testHelper.file(path.join("dir", "sub", "b"));
-		await noticed(wp1, path.join("dir", "sub"), "b", startTime);
+		testHelper.file(path.join("dir", "sub", "deep", "b"));
+		await noticed(wp1, path.join("dir", "sub", "deep"), "b", startTime);
 		const wp2 = new Watchpack(options);
 		let events = record(wp2);
 		let isReady2 = ready(wp2);
