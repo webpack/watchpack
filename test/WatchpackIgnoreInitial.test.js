@@ -93,12 +93,56 @@ describe("ignoreInitial", () => {
 		await isReady;
 		expect(events.sort()).toEqual(
 			[
+				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
 				`add ${path.join("dir", "sub", "b")}`,
 				`add-dir ${path.join("dir", "sub")}`,
 				"add file",
 			].sort(),
 		);
+		wp.close();
+	});
+
+	it("reports an empty watched directory itself as added", async () => {
+		testHelper.dir("empty");
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const events = record(wp);
+		const isReady = ready(wp);
+		wp.watch({ directories: [path.join(fixtures, "empty")] });
+		await isReady;
+		expect(events).toEqual(["add-dir empty"]);
+		wp.close();
+	});
+
+	it("reports the watched directory itself to a watcher that attaches after its scan", async () => {
+		testHelper.dir("dir");
+		testHelper.file(path.join("dir", "a"));
+		// the same options object shares the directory watcher and its scan
+		const options = { aggregateTimeout: 50, ignoreInitial: false };
+		const wp1 = await watchpack(options);
+		let isReady = ready(wp1);
+		wp1.watch({ directories: [path.join(fixtures, "dir")] });
+		await isReady;
+		const wp2 = await watchpack(options);
+		const events = record(wp2);
+		isReady = ready(wp2);
+		wp2.watch({ directories: [path.join(fixtures, "dir")] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		expect(events).toEqual(["add-dir dir", `add ${path.join("dir", "a")}`]);
+		wp1.close();
+		wp2.close();
+	});
+
+	it("does not report a missing watched directory as added", async () => {
+		const wp = await watchpack({ aggregateTimeout: 50, ignoreInitial: false });
+		const events = record(wp);
+		const isReady = ready(wp);
+		wp.watch({ directories: [path.join(fixtures, "missing")] });
+		await isReady;
+		expect(events).toEqual([]);
 		wp.close();
 	});
 
@@ -124,12 +168,13 @@ describe("ignoreInitial", () => {
 		let isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(events).toEqual([`add ${path.join("dir", "a")}`]);
+		// the watched directory itself first, as chokidar reports it
+		expect(events).toEqual(["add-dir dir", `add ${path.join("dir", "a")}`]);
 		events.length = 0;
 		isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir"), path.join(fixtures, "other")]);
 		await isReady;
-		expect(events).toEqual([`add ${path.join("other", "b")}`]);
+		expect(events).toEqual(["add-dir other", `add ${path.join("other", "b")}`]);
 		wp.close();
 	});
 
@@ -172,6 +217,7 @@ describe("ignoreInitial", () => {
 		await isReady;
 		expect(events.sort()).toEqual(
 			[
+				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
 				`add ${path.join("dir", "sub", "b")}`,
 				`add-dir ${path.join("dir", "sub")}`,
@@ -259,13 +305,14 @@ describe("ignoreInitial", () => {
 		const kinds = [];
 		wp.on("change", (file, mtime, type, kind) => {
 			kinds.push(kind);
-			wp.close();
+			// the directory itself comes first
+			if (kind === "add") wp.close();
 		});
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(kinds).toEqual(["add"]);
+		expect(kinds).toEqual(["add-dir", "add"]);
 	});
 
 	it("reports what a scan found before a watcher attached during it", async () => {
@@ -288,7 +335,10 @@ describe("ignoreInitial", () => {
 			setTimeout(resolve, 200);
 		});
 		expect(events.sort()).toEqual(
-			["a", "b", "c", "d"].map((name) => `add ${path.join("dir", name)}`),
+			[
+				...["a", "b", "c", "d"].map((name) => `add ${path.join("dir", name)}`),
+				"add-dir dir",
+			].sort(),
 		);
 		wp1.close();
 		wp2.close();
@@ -314,7 +364,10 @@ describe("ignoreInitial", () => {
 			setTimeout(resolve, 200);
 		});
 		expect(events.sort()).toEqual(
-			["a", "b", "c"].map((name) => `add ${path.join("dir", name)}`),
+			[
+				...["a", "b", "c"].map((name) => `add ${path.join("dir", name)}`),
+				"add-dir dir",
+			].sort(),
 		);
 		wp1.close();
 		wp2.close();
