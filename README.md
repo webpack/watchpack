@@ -74,6 +74,7 @@ const wp = new Watchpack({
 	cwd: undefined,
 	ignorePermissionErrors: undefined,
 	depth: undefined,
+	persistent: true,
 });
 ```
 
@@ -89,6 +90,7 @@ const wp = new Watchpack({
 | [`cwd`](#cwd)                                       | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
 | [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                       | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
 | [`depth`](#depth)                                   | `number`                                                        | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
+| [`persistent`](#persistent)                         | `boolean`                                                       | `true`      | Keep the process running while watching.                                |
 
 ### `aggregateTimeout`
 
@@ -254,6 +256,19 @@ Like chokidar, watchpack does not watch subdirectories below that depth, so they
 // report /project/src/index.js, but not /project/src/utils/path.js
 const wp = new Watchpack({ depth: 0 });
 wp.watch({ directories: ["/project/src"] });
+```
+
+### `persistent`
+
+- `true` (default): watching keeps the Node.js process running, like a server.
+- `false`: watching does not keep the process running. It exits once nothing else is left to do, without waiting for pending events, like chokidar's `persistent: false`. Use this for a watcher that only runs alongside other work, such as a build that also watches its config.
+
+Other Watchpack instances can watch the same directory: the process keeps running while any of them is persistent. Native watching needs Node.js 14.3 or later for this; on older versions only polling stops keeping the process running.
+
+```js
+const wp = new Watchpack({ persistent: false });
+wp.watch({ directories: ["/project/config"] });
+// the process exits when the rest of the program is done
 ```
 
 ## Watching: `watch()`

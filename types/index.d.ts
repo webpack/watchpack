@@ -60,6 +60,10 @@ type WatcherOptions = {
 	 * false to report errors for entries that cannot be read for lack of permission
 	 */
 	ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent?: boolean | undefined;
 };
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
@@ -86,6 +90,10 @@ type NormalizedWatchOptions = {
 	 * false to report errors for entries that cannot be read for lack of permission
 	 */
 	ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent: boolean;
 };
 type EventType =
 	| `scan (${string})`
