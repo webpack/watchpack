@@ -341,6 +341,16 @@ declare class Watchpack extends EventEmitter<{
 		startTime: number | undefined,
 	): void;
 	/**
+	 * What a new watcher with the start time would get reported on attach.
+	 * @param {Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>} watcher watcher
+	 * @param {number} startTime start time
+	 * @returns {[string | undefined, number, EventType, ChangeKind][]} file, time, type and kind of each change
+	 */
+	_catchUpEvents(
+		watcher: Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>,
+		startTime: number,
+	): [string | undefined, number, EventType, ChangeKind][];
+	/**
 	 * @overload
 	 * @param {string | Iterable<string>} arg1 paths to stop watching
 	 * @returns {this}
