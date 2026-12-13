@@ -17,6 +17,13 @@ fs.watch = (...args) => {
 	// @ts-expect-error for tests
 	const watcher = realWatch.apply(fs, args);
 	const emit = watcher.emit.bind(watcher);
+	/**
+	 * @param {string | symbol} event event
+	 * @param {unknown} type type
+	 * @param {unknown} filename filename
+	 * @param {...unknown} rest rest
+	 * @returns {boolean} true when there were listeners
+	 */
 	watcher.emit = (event, type, filename, ...rest) => {
 		if (
 			event === "change" &&

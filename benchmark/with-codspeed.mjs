@@ -25,7 +25,7 @@ import {
 	teardownCore,
 } from "@codspeed/core";
 
-/** @typedef {import("tinybench").Bench} Bench */
+/** @import { Bench } from "tinybench" */
 /** @typedef {() => unknown | Promise<unknown>} Fn */
 
 const repoRoot = path.resolve(

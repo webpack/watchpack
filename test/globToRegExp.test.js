@@ -95,7 +95,7 @@ describe("globToRegExp", () => {
 			["[\\n-\\n].js", "\n.js"],
 			["[\\x4-a].js", "x.js"],
 			["[\\u12-a].js", "u.js"],
-			["[\\v-\\v].js", "\u000B.js"],
+			["[\\v-\\v].js", "\v.js"],
 			["[\\--a].js", "M.js"],
 			["[a-].js", "-.js"],
 			["[-a].js", "-.js"],

@@ -1,8 +1,6 @@
-// the package only has `exports`, which the import resolver does not read
-// eslint-disable-next-line import/no-unresolved
 import { getCommitInfo, getPullRequestInfo } from "@changesets/get-github-info";
 
-/** @typedef {import("@changesets/types").ChangelogFunctions} ChangelogFunctions */
+/** @import { ChangelogFunctions } from "@changesets/types" */
 /** @typedef {{ commit: string | undefined, pull: string | undefined, user: string | undefined }} Links */
 
 /**

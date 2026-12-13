@@ -26,7 +26,7 @@ bridge switches to instrumentation mode automatically.
 
 ## Layout
 
-```
+```text
 bench/
 ├── README.md
 ├── run.mjs             # entry: discovers cases, runs them, prints a table

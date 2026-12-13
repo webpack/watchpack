@@ -242,12 +242,19 @@ describe("DirectoryWatcher", () => {
 		testHelper.tick(200, () => {
 			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 			const a = directoryWatcher.watch(path.join(fixtures, "a"));
-			a.on("change", (mtime, type) => {
-				expect(true).toBe(false);
-				throw new Error(
-					`should not be detected (${type} mtime=${mtime} now=${Date.now()})`,
-				);
-			});
+			a.on(
+				"change",
+				/**
+				 * @param {unknown} mtime mtime
+				 * @param {unknown} type type
+				 */
+				(mtime, type) => {
+					expect(true).toBe(false);
+					throw new Error(
+						`should not be detected (${type} mtime=${mtime} now=${Date.now()})`,
+					);
+				},
+			);
 			testHelper.tick(() => {
 				a.close();
 				done();
@@ -714,7 +721,7 @@ describe("DirectoryWatcher", () => {
 			) => {
 				// only entries of the fixtures: on macOS a watcher of the parent
 				// directory scans too
-				if (String(target).startsWith(fixtures + path.sep)) {
+				if (target.startsWith(fixtures + path.sep)) {
 					syncCalls++;
 					// emulate a network mount; `Date.now()` can be too coarse on
 					// Windows to wait out the slow-stat threshold

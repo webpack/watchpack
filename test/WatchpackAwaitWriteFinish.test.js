@@ -511,8 +511,8 @@ describe("awaitWriteFinish", () => {
 		// the check saw it gone, e.g. while an editor replaced it
 		const end = Date.now() + 10000;
 		while (
-			![...(pendingWrites._pendingWrites || new Map()).values()].some(
-				(pending) => pending.gone,
+			[...(pendingWrites._pendingWrites || new Map()).values()].every(
+				(pending) => !pending.gone,
 			)
 		) {
 			if (Date.now() > end) throw new Error("timed out");

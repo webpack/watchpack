@@ -39,6 +39,9 @@ export default defineConfig([
 				},
 			],
 			"n/prefer-node-protocol": "off",
+			// `@typedef` aliases are exported in the generated declarations,
+			// `@import` ones are not: switching would remove public types
+			"webpack/prefer-import-tag": "off",
 		},
 	},
 	{

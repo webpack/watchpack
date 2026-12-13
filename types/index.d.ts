@@ -485,7 +485,7 @@ declare class Watchpack extends EventEmitter<{
 }
 import globToRegExp = require("./util/globToRegExp");
 import fs = require("graceful-fs");
-import { EventEmitter } from "events";
+import { EventEmitter } from "node:events";
 declare class WatchpackFileWatcher {
 	/**
 	 * @param {Watchpack} watchpack watchpack

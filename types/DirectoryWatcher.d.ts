@@ -531,7 +531,7 @@ declare namespace DirectoryWatcher {
 		DirectoryWatcherOptions,
 	};
 }
-import { EventEmitter } from "events";
+import { EventEmitter } from "node:events";
 /**
  * @template {EventMap} T
  * @extends {EventEmitter<{ [K in keyof T]: Parameters<T[K]> }>}
