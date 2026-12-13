@@ -49,6 +49,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	options: DirectoryWatcherOptions;
 	reportPermissionErrors: boolean;
 	path: string;
+	pathKey: string;
 	/** @type {Map<string, Entry>} */
 	files: Map<string, Entry>;
 	/** @type {Map<string, number>} */

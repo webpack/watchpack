@@ -498,11 +498,19 @@ declare class WatchpackFileWatcher {
 		files: string | string[],
 	);
 	watchpack: Watchpack;
-	/** @type {string[]} */
-	files: string[];
+	/** @type {string | string[]} */
+	paths: string | string[];
 	watcher: import("./DirectoryWatcher").Watcher<
 		import("./DirectoryWatcher").FileWatcherEvents
 	>;
+	/**
+	 * @param {string | string[]} files the paths the watcher reports
+	 */
+	set files(files: string | string[]);
+	/**
+	 * @returns {string[]} the paths the watcher reports, symlinks to the file included
+	 */
+	get files(): string[];
 	/**
 	 * @param {string | string[]} files files
 	 */
