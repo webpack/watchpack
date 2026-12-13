@@ -269,6 +269,8 @@ declare class Watchpack extends EventEmitter<{
 		| undefined;
 	/** @type {Map<string, PendingWrite> | undefined} */
 	_pendingWrites: Map<string, PendingWrite> | undefined;
+	/** @type {WeakSet<Error> | undefined} */
+	_emittedErrors: WeakSet<Error> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;

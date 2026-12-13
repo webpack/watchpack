@@ -110,6 +110,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_symlinkResolutions: Map<string, number> | undefined;
 	_followSymlinksAfterScan: boolean;
 	_removals: number;
+	/** @type {Map<string, NodeJS.ErrnoException> | undefined} */
+	_permissionErrors: Map<string, NodeJS.ErrnoException> | undefined;
 	createWatcher(): void;
 	watcher: watchEventSource.Watcher | null | undefined;
 	/**
@@ -383,6 +385,19 @@ declare class DirectoryWatcher extends EventEmitter<{
 		label: string,
 		itemPath: string,
 	): boolean;
+	/**
+	 * Forgets the permission error of an entry that can be read again, or is
+	 * gone.
+	 * @param {string} itemPath an entry
+	 */
+	forgetPermissionError(itemPath: string): void;
+	/**
+	 * Passes the permission errors reported before a watcher attached to it,
+	 * as the scan that found them does not report them again: for the watched
+	 * entry, or for a watcher of this directory, for every entry in it.
+	 * @param {AnyWatcher} watcher a watcher that attached now
+	 */
+	replayPermissionErrors(watcher: AnyWatcher): void;
 	/**
 	 * @param {Error | NodeJS.ErrnoException=} err error
 	 */
