@@ -68,6 +68,9 @@ describe("Watchpack instances with equal options", () => {
 		expect(shared({ ignored }, { ignored })).toBe(false);
 		// `test` of a global regexp depends on its `lastIndex`
 		expect(shared({ ignored: /a/g }, { ignored: /a/g })).toBe(false);
+		expect(shared({ ignored: [/a/y] }, { ignored: [/a/y] })).toBe(false);
+		expect(shared({ ignored: [/a/g] }, { ignored: [/b/g] })).toBe(false);
+		expect(shared({ ignored: [/a/g] }, { ignored: [] })).toBe(false);
 	});
 
 	describe("on a rebuild", () => {
