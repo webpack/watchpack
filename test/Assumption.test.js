@@ -37,10 +37,10 @@ describe("Assumption", () => {
 	it("should have a file system with correct mtime behavior (stats)", (done) => {
 		let i = 60;
 		const count = 60;
-		let minDiffBefore = +Infinity;
+		let minDiffBefore = Infinity;
 		let maxDiffBefore = -Infinity;
 		let sumDiffBefore = 0;
-		let minDiffAfter = +Infinity;
+		let minDiffAfter = Infinity;
 		let maxDiffAfter = -Infinity;
 		let sumDiffAfter = 0;
 
@@ -95,10 +95,10 @@ describe("Assumption", () => {
 		let before;
 		/** @type {number | undefined} */
 		let after;
-		let minDiffBefore = +Infinity;
+		let minDiffBefore = Infinity;
 		let maxDiffBefore = -Infinity;
 		let sumDiffBefore = 0;
-		let minDiffAfter = +Infinity;
+		let minDiffAfter = Infinity;
 		let maxDiffAfter = -Infinity;
 		let sumDiffAfter = 0;
 
@@ -174,10 +174,10 @@ describe("Assumption", () => {
 			let before;
 			/** @type {number | undefined} */
 			let after;
-			let minDiffBefore = +Infinity;
+			let minDiffBefore = Infinity;
 			let maxDiffBefore = -Infinity;
 			let sumDiffBefore = 0;
-			let minDiffAfter = +Infinity;
+			let minDiffAfter = Infinity;
 			let maxDiffAfter = -Infinity;
 			let sumDiffAfter = 0;
 

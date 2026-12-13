@@ -242,12 +242,19 @@ describe("DirectoryWatcher", () => {
 		testHelper.tick(200, () => {
 			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 			const a = directoryWatcher.watch(path.join(fixtures, "a"));
-			a.on("change", (mtime, type) => {
-				expect(true).toBe(false);
-				throw new Error(
-					`should not be detected (${type} mtime=${mtime} now=${Date.now()})`,
-				);
-			});
+			a.on(
+				"change",
+				/**
+				 * @param {unknown} mtime mtime
+				 * @param {unknown} type type
+				 */
+				(mtime, type) => {
+					expect(true).toBe(false);
+					throw new Error(
+						`should not be detected (${type} mtime=${mtime} now=${Date.now()})`,
+					);
+				},
+			);
 			testHelper.tick(() => {
 				a.close();
 				done();
@@ -602,6 +609,9 @@ describe("DirectoryWatcher", () => {
 						};
 						/** @type {NodeJS.Timeout[]} */
 						const timers = [];
+						// `hasRef()` needs Node.js 11: watch `unref()` calls instead
+						/** @type {Set<NodeJS.Timeout>} */
+						const unrefed = new Set();
 						const originalSetTimeout = global.setTimeout;
 						const spy = jest
 							.spyOn(global, "setTimeout")
@@ -611,7 +621,14 @@ describe("DirectoryWatcher", () => {
 									/** @type {number=} */ delay,
 								) => {
 									const timer = originalSetTimeout(callback, delay);
-									if (delay === 100) timers.push(timer);
+									if (delay === 100) {
+										timers.push(timer);
+										const unref = timer.unref.bind(timer);
+										timer.unref = () => {
+											unrefed.add(timer);
+											return unref();
+										};
+									}
 									return timer;
 								},
 							);
@@ -623,7 +640,7 @@ describe("DirectoryWatcher", () => {
 							/** @type {any} */ (fs).lstat = originalLstat;
 							a.close();
 							expect(timers.length).toBeGreaterThan(0);
-							expect(timers.map((timer) => timer.hasRef())).toEqual(
+							expect(timers.map((timer) => !unrefed.has(timer))).toEqual(
 								timers.map(() => persistent),
 							);
 							done();
@@ -714,7 +731,7 @@ describe("DirectoryWatcher", () => {
 			) => {
 				// only entries of the fixtures: on macOS a watcher of the parent
 				// directory scans too
-				if (String(target).startsWith(fixtures + path.sep)) {
+				if (target.startsWith(fixtures + path.sep)) {
 					syncCalls++;
 					// emulate a network mount; `Date.now()` can be too coarse on
 					// Windows to wait out the slow-stat threshold

@@ -198,12 +198,20 @@ describe("DirectoryWatcher", () => {
 				testHelper.file(path.join("sub", "file"));
 				testHelper.tick(1000, () => {
 					const second = dw.watch(fixtures, startTime);
-					second.on("change", (_file, _mtime, type) => {
-						expect(type).toBe("watch (outdated on attach)");
-						first.close();
-						second.close();
-						done();
-					});
+					second.on(
+						"change",
+						/**
+						 * @param {unknown} _file file
+						 * @param {unknown} _mtime mtime
+						 * @param {unknown} type type
+						 */
+						(_file, _mtime, type) => {
+							expect(type).toBe("watch (outdated on attach)");
+							first.close();
+							second.close();
+							done();
+						},
+					);
 				});
 			});
 		});

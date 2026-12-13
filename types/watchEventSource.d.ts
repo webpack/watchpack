@@ -66,4 +66,4 @@ export function createHandleChangeEvent(
 	handleChangeEvent: (type: "rename" | "change", filename: string) => void,
 ): (type: "rename" | "change", filename: string) => void;
 export const watcherLimit: number;
-import { EventEmitter } from "events";
+import { EventEmitter } from "node:events";
