@@ -268,18 +268,19 @@ describe("ignorePermissionErrors", () => {
 		/** @type {unknown[]} */
 		const missingErrors = [];
 		missing.on("error", (err) => missingErrors.push(err));
-		const missingReady = ready(missing);
-		missing.watch({ directories: [path.join(parent, "missing")] });
-		await missingReady;
 		const wp = await watchpack(options);
 		/** @type {NodeJS.ErrnoException[]} */
 		const errors = [];
 		wp.on("error", (err) =>
 			errors.push(/** @type {NodeJS.ErrnoException} */ (err)),
 		);
+		// both watch the parent directory before its scan reads the entry,
+		// which is when the error is reported to the watchers it has
+		const missingReady = ready(missing);
 		const isReady = ready(wp);
+		missing.watch({ directories: [path.join(parent, "missing")] });
 		wp.watch({ files: [privateFile] });
-		await isReady;
+		await Promise.all([missingReady, isReady]);
 		expect(errors.map((err) => [err.code, err.path])).toEqual([
 			["EACCES", privateFile],
 		]);
