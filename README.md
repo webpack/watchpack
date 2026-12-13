@@ -75,22 +75,24 @@ const wp = new Watchpack({
 	ignorePermissionErrors: undefined,
 	depth: undefined,
 	persistent: true,
+	awaitWriteFinish: false,
 });
 ```
 
-| Option                                              | Type                                                            | Default     | Description                                                             |
-| --------------------------------------------------- | --------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
-| [`aggregateTimeout`](#aggregatetimeout)             | `number`                                                        | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
-| [`poll`](#poll)                                     | `boolean \| number`                                             | `undefined` | Use polling instead of native file system events.                       |
-| [`followSymlinks`](#followsymlinks)                 | `boolean`                                                       | `false`     | Follow symlinks and watch both the link and its target.                 |
-| [`ignored`](#ignored)                               | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                     |
-| [`ignoreInitial`](#ignoreinitial)                   | `boolean`                                                       | `true`      | Set `false` to report what exists when watching starts as added.        |
-| [`alwaysStat`](#alwaysstat)                         | `boolean`                                                       | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
-| [`atomic`](#atomic)                                 | `boolean \| number`                                             | `false`     | Report a file removed and written again soon after as one change.       |
-| [`cwd`](#cwd)                                       | `string`                                                        | `undefined` | Directory that relative paths are resolved in and reported relative to. |
-| [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                       | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
-| [`depth`](#depth)                                   | `number`                                                        | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
-| [`persistent`](#persistent)                         | `boolean`                                                       | `true`      | Keep the process running while watching.                                |
+| Option                                              | Type                                                                | Default     | Description                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
+| [`aggregateTimeout`](#aggregatetimeout)             | `number`                                                            | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
+| [`poll`](#poll)                                     | `boolean \| number`                                                 | `undefined` | Use polling instead of native file system events.                       |
+| [`followSymlinks`](#followsymlinks)                 | `boolean`                                                           | `false`     | Follow symlinks and watch both the link and its target.                 |
+| [`ignored`](#ignored)                               | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean`     | `undefined` | Files and directories not to watch.                                     |
+| [`ignoreInitial`](#ignoreinitial)                   | `boolean`                                                           | `true`      | Set `false` to report what exists when watching starts as added.        |
+| [`alwaysStat`](#alwaysstat)                         | `boolean`                                                           | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
+| [`atomic`](#atomic)                                 | `boolean \| number`                                                 | `false`     | Report a file removed and written again soon after as one change.       |
+| [`cwd`](#cwd)                                       | `string`                                                            | `undefined` | Directory that relative paths are resolved in and reported relative to. |
+| [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                           | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
+| [`depth`](#depth)                                   | `number`                                                            | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
+| [`persistent`](#persistent)                         | `boolean`                                                           | `true`      | Keep the process running while watching.                                |
+| [`awaitWriteFinish`](#awaitwritefinish)             | `boolean \| { stabilityThreshold?: number, pollInterval?: number }` | `false`     | Report an added or changed file once it stops being written.            |
 
 ### `aggregateTimeout`
 
@@ -269,6 +271,30 @@ Other Watchpack instances can watch the same directory: the process keeps runnin
 const wp = new Watchpack({ persistent: false });
 wp.watch({ directories: ["/project/config"] });
 // the process exits when the rest of the program is done
+```
+
+### `awaitWriteFinish`
+
+A large file is written in several parts, and each part can be reported as a change. With `awaitWriteFinish`, an added or changed file is reported once its size and mtime have not changed for `stabilityThreshold` ms (default `2000`). They are checked every `pollInterval` ms (default `100`). `true` uses both defaults; an option left out takes its default, and `0` is a valid setting.
+
+- The `change` event and the `aggregated` event come that much later.
+- A file removed before it was written completely is not reported at all.
+- Removals and directories are reported right away.
+- `pause()` and `close()` record the files still being waited on at once, so `getAggregated()` has them.
+- The change carries the newest mtime seen while waiting.
+- A symlink is checked itself unless `followSymlinks` is set, so a dangling link is reported too.
+- With `atomic`, a file removed and written again is waited on as one change.
+
+It has the same name and options as chokidar's option.
+
+```js
+// report a file once it has not changed for 2 s
+new Watchpack({ awaitWriteFinish: true });
+
+// once it has not changed for 500 ms, checked every 50 ms
+new Watchpack({
+	awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 50 },
+});
 ```
 
 ## Watching: `watch()`

@@ -11,6 +11,7 @@ declare namespace _exports {
 		IgnoredFunction,
 		Ignored,
 		WatcherOptions,
+		AwaitWriteFinishOptions,
 		WatchOptions,
 		NormalizedWatchOptions,
 		EventType,
@@ -26,6 +27,7 @@ declare namespace _exports {
 		WatchPathsOptions,
 		Stats,
 		HeldRemoval,
+		PendingWrite,
 		WatchpackEvents,
 		WatchpackExports,
 	};
@@ -65,6 +67,10 @@ type WatcherOptions = {
 	 */
 	persistent?: boolean | undefined;
 };
+type AwaitWriteFinishOptions = {
+	stabilityThreshold?: number;
+	pollInterval?: number;
+};
 type WatchOptions = WatcherOptions & {
 	aggregateTimeout?: number;
 	ignoreInitial?: boolean;
@@ -72,6 +78,7 @@ type WatchOptions = WatcherOptions & {
 	atomic?: boolean | number;
 	cwd?: string;
 	depth?: number;
+	awaitWriteFinish?: boolean | AwaitWriteFinishOptions;
 };
 type NormalizedWatchOptions = {
 	/**
@@ -135,6 +142,19 @@ type HeldRemoval = {
 	timer: NodeJS.Timeout;
 	report: () => void;
 };
+type PendingWrite = {
+	item: string;
+	mtime: number;
+	file: string;
+	type: EventType;
+	kind: ChangeKind;
+	size: number;
+	fileMtime: number;
+	gone: boolean;
+	since: number;
+	writes: number;
+	timer: NodeJS.Timeout | undefined;
+};
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
@@ -188,7 +208,7 @@ declare class Watchpack extends EventEmitter<{
 		mtime: number,
 		type: EventType,
 		kind: import("./DirectoryWatcher").ChangeKind,
-		stats?: import("fs").Stats | undefined,
+		stats?: fs.Stats | undefined,
 	];
 	/**
 	 * remove event
@@ -240,6 +260,15 @@ declare class Watchpack extends EventEmitter<{
 	_cwd: string | undefined;
 	/** @type {number | undefined} */
 	_depth: number | undefined;
+	/** @type {{ stabilityThreshold: number, pollInterval: number } | undefined} */
+	_awaitWriteFinish:
+		| {
+				stabilityThreshold: number;
+				pollInterval: number;
+		  }
+		| undefined;
+	/** @type {Map<string, PendingWrite> | undefined} */
+	_pendingWrites: Map<string, PendingWrite> | undefined;
 	_watchId: number;
 	_readyScheduled: boolean;
 	_readyWaiting: boolean;
@@ -402,6 +431,51 @@ declare class Watchpack extends EventEmitter<{
 	 * knows them.
 	 */
 	_flushHeldRemovals(): void;
+	/**
+	 * With the `awaitWriteFinish` option, holds back an added or changed file
+	 * until its size and mtime stop changing for `stabilityThreshold` ms.
+	 * @param {string} key item and file
+	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind "add" or "change"
+	 */
+	_waitForWriteFinish(
+		key: string,
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {PendingWrite} pending a held back change
+	 * @param {() => void} check checks whether it is still being written
+	 */
+	_checkPendingWriteLater(pending: PendingWrite, check: () => void): void;
+	/**
+	 * @param {PendingWrite} pending a held back change
+	 */
+	_reportPendingWrite(pending: PendingWrite): void;
+	/**
+	 * @param {string} key item and file
+	 * @param {PendingWrite} pending a held back change
+	 */
+	_dropPendingWrite(key: string, pending: PendingWrite): void;
+	/**
+	 * @param {string} item item
+	 */
+	_dropPendingWritesOf(item: string): void;
+	/**
+	 * Drops the held back changes of items that are not watched anymore.
+	 */
+	_dropUnwatchedWrites(): void;
+	/**
+	 * Records the held back changes at once, so a paused or closed watcher
+	 * still knows them.
+	 */
+	_flushPendingWrites(): void;
 	_scheduleAggregated(): void;
 	/**
 	 * @param {string} file absolute path
@@ -410,6 +484,7 @@ declare class Watchpack extends EventEmitter<{
 	_relative(file: string): string;
 }
 import globToRegExp = require("./util/globToRegExp");
+import fs = require("graceful-fs");
 import { EventEmitter } from "events";
 declare class WatchpackFileWatcher {
 	/**

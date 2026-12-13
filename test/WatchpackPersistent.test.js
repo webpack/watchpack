@@ -76,6 +76,31 @@ wp.once("ready", () => {
 wp.watch({ directories: [dir] });
 `;
 
+// Watches the directory with a non-persistent Watchpack and `awaitWriteFinish`,
+// writes a file once ready and says "ready" once its change is held, which
+// keeps checking the file for 5 s
+const awaitWriteFinishChild = `
+const fs = require("fs");
+const path = require("path");
+const Watchpack = require(process.argv[1]);
+const dir = process.argv[2];
+const wp = new Watchpack({
+	aggregateTimeout: 50,
+	awaitWriteFinish: { stabilityThreshold: 5000, pollInterval: 50 },
+	persistent: false,
+});
+// keeps the process running until the change is held
+const keepRunning = setInterval(() => {
+	if (wp._pendingWrites === undefined || wp._pendingWrites.size === 0) return;
+	clearInterval(keepRunning);
+	process.stdout.write("ready\\n");
+}, 10);
+wp.once("ready", () => {
+	fs.writeFileSync(path.join(dir, "b"), "b");
+});
+wp.watch({ directories: [dir] });
+`;
+
 /**
  * @param {boolean[]} persistent persistent option of each Watchpack
  * @param {number} closeFirstAfter ms after ready to close the first one, -1 never
@@ -178,6 +203,13 @@ describe("persistent option in a child process", () => {
 
 	it("lets the process exit with persistent: false, even with a removal held by atomic", async () => {
 		expect(await run([false], -1, atomicChild)).toEqual({
+			ready: true,
+			exited: true,
+		});
+	});
+
+	it("lets the process exit with persistent: false, even with a change held by awaitWriteFinish", async () => {
+		expect(await run([false], -1, awaitWriteFinishChild)).toEqual({
 			ready: true,
 			exited: true,
 		});
