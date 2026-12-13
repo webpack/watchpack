@@ -1,11 +1,41 @@
 declare namespace _exports {
-    export { WatcherManager, DirectoryWatcher, DirectoryWatcherEvents, FileWatcherEvents, ChangeKind, FileChangeKind, EventMap, Watcher, IgnoredFunction, Ignored, WatcherOptions, WatchOptions, NormalizedWatchOptions, EventType, Entry, OnlySafeTimeEntry, ExistenceOnlyTimeEntry, TimeInfoEntries, Changes, Removals, Aggregated, WatchMethodOptions, Times, WatchPathsOptions, Stats, HeldRemoval, WatchpackEvents, WatchpackExports };
+	export {
+		WatcherManager,
+		DirectoryWatcher,
+		DirectoryWatcherEvents,
+		FileWatcherEvents,
+		ChangeKind,
+		FileChangeKind,
+		EventMap,
+		Watcher,
+		IgnoredFunction,
+		Ignored,
+		WatcherOptions,
+		WatchOptions,
+		NormalizedWatchOptions,
+		EventType,
+		Entry,
+		OnlySafeTimeEntry,
+		ExistenceOnlyTimeEntry,
+		TimeInfoEntries,
+		Changes,
+		Removals,
+		Aggregated,
+		WatchMethodOptions,
+		Times,
+		WatchPathsOptions,
+		Stats,
+		HeldRemoval,
+		WatchpackEvents,
+		WatchpackExports,
+	};
 }
 declare const _exports: WatchpackExports;
 export = _exports;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type DirectoryWatcher = import("./DirectoryWatcher");
-type DirectoryWatcherEvents = import("./DirectoryWatcher").DirectoryWatcherEvents;
+type DirectoryWatcherEvents =
+	import("./DirectoryWatcher").DirectoryWatcherEvents;
 type FileWatcherEvents = import("./DirectoryWatcher").FileWatcherEvents;
 type ChangeKind = import("./DirectoryWatcher").ChangeKind;
 type FileChangeKind = import("./DirectoryWatcher").FileChangeKind;
@@ -14,107 +44,121 @@ type Watcher<T extends EventMap> = import("./DirectoryWatcher").Watcher<T>;
 type IgnoredFunction = (item: string) => boolean;
 type Ignored = (string | RegExp)[] | RegExp | string | IgnoredFunction;
 type WatcherOptions = {
-    /**
-     * true when need to resolve symlinks and watch symlink and real file, otherwise false
-     */
-    followSymlinks?: boolean | undefined;
-    /**
-     * ignore some files from watching (glob pattern or regexp)
-     */
-    ignored?: Ignored | undefined;
-    /**
-     * true when need to enable polling mode for watching, otherwise false
-     */
-    poll?: (number | boolean) | undefined;
-    /**
-     * false to report errors for entries that cannot be read for lack of permission
-     */
-    ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * true when need to resolve symlinks and watch symlink and real file, otherwise false
+	 */
+	followSymlinks?: boolean | undefined;
+	/**
+	 * ignore some files from watching (glob pattern or regexp)
+	 */
+	ignored?: Ignored | undefined;
+	/**
+	 * true when need to enable polling mode for watching, otherwise false
+	 */
+	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };
 type WatchOptions = WatcherOptions & {
-    aggregateTimeout?: number;
-    ignoreInitial?: boolean;
-    alwaysStat?: boolean;
-    atomic?: boolean | number;
-    cwd?: string;
-    depth?: number;
+	aggregateTimeout?: number;
+	ignoreInitial?: boolean;
+	alwaysStat?: boolean;
+	atomic?: boolean | number;
+	cwd?: string;
+	depth?: number;
 };
 type NormalizedWatchOptions = {
-    /**
-     * true when need to resolve symlinks and watch symlink and real file, otherwise false
-     */
-    followSymlinks: boolean;
-    /**
-     * ignore some files from watching (glob pattern or regexp)
-     */
-    ignored: IgnoredFunction;
-    /**
-     * true when need to enable polling mode for watching, otherwise false
-     */
-    poll?: (number | boolean) | undefined;
-    /**
-     * false to report errors for entries that cannot be read for lack of permission
-     */
-    ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * true when need to resolve symlinks and watch symlink and real file, otherwise false
+	 */
+	followSymlinks: boolean;
+	/**
+	 * ignore some files from watching (glob pattern or regexp)
+	 */
+	ignored: IgnoredFunction;
+	/**
+	 * true when need to enable polling mode for watching, otherwise false
+	 */
+	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };
-type EventType = `scan (${string})` | "change" | "rename" | `watch ${string}` | `directory-removed ${string}`;
+type EventType =
+	| `scan (${string})`
+	| "change"
+	| "rename"
+	| `watch ${string}`
+	| `directory-removed ${string}`;
 type Entry = {
-    safeTime: number;
-    timestamp: number;
-    accuracy: number;
+	safeTime: number;
+	timestamp: number;
+	accuracy: number;
 };
 type OnlySafeTimeEntry = {
-    safeTime: number;
+	safeTime: number;
 };
 type ExistenceOnlyTimeEntry = {};
-type TimeInfoEntries = Map<string, Entry | OnlySafeTimeEntry | ExistenceOnlyTimeEntry | null>;
+type TimeInfoEntries = Map<
+	string,
+	Entry | OnlySafeTimeEntry | ExistenceOnlyTimeEntry | null
+>;
 type Changes = Set<string>;
 type Removals = Set<string>;
 type Aggregated = {
-    changes: Changes;
-    removals: Removals;
+	changes: Changes;
+	removals: Removals;
 };
 type WatchMethodOptions = {
-    files?: Iterable<string>;
-    directories?: Iterable<string>;
-    missing?: Iterable<string>;
-    startTime?: number;
+	files?: Iterable<string>;
+	directories?: Iterable<string>;
+	missing?: Iterable<string>;
+	startTime?: number;
 };
 type Times = Record<string, number>;
 type WatchPathsOptions = {
-    startTime?: number;
+	startTime?: number;
 };
 type Stats = import("fs").Stats;
 type HeldRemoval = {
-    timer: NodeJS.Timeout;
-    report: () => void;
+	timer: NodeJS.Timeout;
+	report: () => void;
 };
 type WatchpackEvents = {
-    /**
-     * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
-     */
-    change: (file: string, mtime: number, type: EventType, kind: ChangeKind, stats?: Stats) => void;
-    /**
-     * remove event
-     */
-    remove: (file: string, type: EventType) => void;
-    /**
-     * aggregated event
-     */
-    aggregated: (changes: Changes, removals: Removals) => void;
-    /**
-     * ready event, once the initial scans of a `watch()` call are done
-     */
-    ready: () => void;
-    /**
-     * error event, for watcher and scan errors, which are logged when no listener is attached
-     */
-    error: (err: unknown) => void;
+	/**
+	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
+	 */
+	change: (
+		file: string,
+		mtime: number,
+		type: EventType,
+		kind: ChangeKind,
+		stats?: Stats,
+	) => void;
+	/**
+	 * remove event
+	 */
+	remove: (file: string, type: EventType) => void;
+	/**
+	 * aggregated event
+	 */
+	aggregated: (changes: Changes, removals: Removals) => void;
+	/**
+	 * ready event, once the initial scans of a `watch()` call are done
+	 */
+	ready: () => void;
+	/**
+	 * error event, for watcher and scan errors, which are logged when no listener is attached
+	 */
+	error: (err: unknown) => void;
 };
 type WatchpackExports = typeof Watchpack & {
-    util: {
-        readonly globToRegExp: typeof globToRegExp;
-    };
+	util: {
+		readonly globToRegExp: typeof globToRegExp;
+	};
 };
 /**
  * @typedef {object} WatchpackEvents
@@ -128,247 +172,292 @@ type WatchpackExports = typeof Watchpack & {
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
  */
 declare class Watchpack extends EventEmitter<{
-    /**
-     * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
-     */
-    change: [file: string, mtime: number, type: EventType, kind: import("./DirectoryWatcher").ChangeKind, stats?: import("fs").Stats | undefined];
-    /**
-     * remove event
-     */
-    remove: [file: string, type: EventType];
-    /**
-     * aggregated event
-     */
-    aggregated: [changes: Changes, removals: Removals];
-    /**
-     * ready event, once the initial scans of a `watch()` call are done
-     */
-    ready: [];
-    /**
-     * error event, for watcher and scan errors, which are logged when no listener is attached
-     */
-    error: [err: unknown];
+	/**
+	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
+	 */
+	change: [
+		file: string,
+		mtime: number,
+		type: EventType,
+		kind: import("./DirectoryWatcher").ChangeKind,
+		stats?: import("fs").Stats | undefined,
+	];
+	/**
+	 * remove event
+	 */
+	remove: [file: string, type: EventType];
+	/**
+	 * aggregated event
+	 */
+	aggregated: [changes: Changes, removals: Removals];
+	/**
+	 * ready event, once the initial scans of a `watch()` call are done
+	 */
+	ready: [];
+	/**
+	 * error event, for watcher and scan errors, which are logged when no listener is attached
+	 */
+	error: [err: unknown];
 }> {
-    /**
-     * @param {WatchOptions=} options options
-     */
-    constructor(options?: WatchOptions | undefined);
-    /** @type {WatchOptions} */
-    options: WatchOptions;
-    aggregateTimeout: number;
-    /** @type {NormalizedWatchOptions} */
-    watcherOptions: NormalizedWatchOptions;
-    /** @type {WatcherManager} */
-    watcherManager: WatcherManager;
-    /** @type {Map<string, WatchpackFileWatcher>} */
-    fileWatchers: Map<string, WatchpackFileWatcher>;
-    /** @type {Map<string, WatchpackDirectoryWatcher>} */
-    directoryWatchers: Map<string, WatchpackDirectoryWatcher>;
-    /** @type {Set<string>} */
-    _missing: Set<string>;
-    startTime: number | undefined;
-    paused: boolean;
-    /** @type {Changes} */
-    aggregatedChanges: Changes;
-    /** @type {Removals} */
-    aggregatedRemovals: Removals;
-    /** @type {undefined | NodeJS.Timeout} */
-    aggregateTimer: undefined | NodeJS.Timeout;
-    _onTimeout(): void;
-    _atomicDelay: number;
-    /** @type {Map<string, Map<string, HeldRemoval>> | undefined} held removals by watched item and file */
-    _heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
-    /** @type {string | undefined} */
-    _cwd: string | undefined;
-    /** @type {number | undefined} */
-    _depth: number | undefined;
-    _watchId: number;
-    _readyScheduled: boolean;
-    _readyWaiting: boolean;
-    _readyEmitted: number;
-    /**
-     * @overload
-     * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
-     * @param {WatchPathsOptions=} arg2 options
-     * @returns {void}
-     */
-    watch(arg1: string | Iterable<string>, arg2?: WatchPathsOptions | undefined): void;
-    /**
-     * @overload
-     * @param {Iterable<string>} arg1 files
-     * @param {Iterable<string>} arg2 directories
-     * @param {number=} arg3 startTime
-     * @returns {void}
-     */
-    watch(arg1: Iterable<string>, arg2: Iterable<string>, arg3?: number | undefined): void;
-    /**
-     * @overload
-     * @param {WatchMethodOptions} arg1 watch options
-     * @returns {void}
-     */
-    watch(arg1: WatchMethodOptions): void;
-    /**
-     * Emits "ready" once the directory watchers of the latest `watch()` call
-     * have done their initial scans, including the nested directories.
-     */
-    _waitForReady(): void;
-    _checkReady(): void;
-    close(): void;
-    pause(): void;
-    /**
-     * @returns {Record<string, number>} times
-     */
-    getTimes(): Record<string, number>;
-    /**
-     * @returns {TimeInfoEntries} time info entries
-     */
-    getTimeInfoEntries(): TimeInfoEntries;
-    /**
-     * @param {TimeInfoEntries} fileTimestamps file timestamps
-     * @param {TimeInfoEntries} directoryTimestamps directory timestamps
-     */
-    collectTimeInfoEntries(fileTimestamps: TimeInfoEntries, directoryTimestamps: TimeInfoEntries): void;
-    /**
-     * @returns {Aggregated} aggregated info
-     */
-    getAggregated(): Aggregated;
-    /**
-     * Emits an error to the `error` listeners, once per error even when several
-     * subscriptions of this instance share the directory watcher that failed.
-     * @param {unknown} err error
-     * @param {Set<unknown>} seen owners already reached
-     * @returns {boolean} true when a listener took the error
-     */
-    _onError(err: unknown, seen: Set<unknown>): boolean;
-    /**
-     * @param {string} item item
-     * @param {number} mtime mtime
-     * @param {string} file file
-     * @param {EventType} type type
-     * @param {ChangeKind} kind what happened to the file or directory
-     */
-    _onChange(item: string, mtime: number, file: string, type: EventType, kind: ChangeKind): void;
-    /**
-     * @param {string} item item
-     * @param {number} mtime mtime
-     * @param {string} file file
-     * @param {EventType} type type
-     * @param {ChangeKind} kind what happened to the file or directory
-     */
-    _reportChange(item: string, mtime: number, file: string, type: EventType, kind: ChangeKind): void;
-    /**
-     * @param {string} item item
-     * @param {string} file file
-     * @param {EventType} type type
-     * @param {boolean=} isFile true when a watched file was removed
-     */
-    _onRemove(item: string, file: string, type: EventType, isFile?: boolean | undefined): void;
-    /**
-     * @param {string} item item
-     * @param {string} file file
-     * @param {EventType} type type
-     */
-    _reportRemove(item: string, file: string, type: EventType): void;
-    /**
-     * With the `atomic` option, holds back the removal of a file for a moment:
-     * when the file comes back meanwhile, one change is reported instead.
-     * @param {string} item item
-     * @param {string} file file
-     * @param {() => void} report reports the removal
-     * @returns {boolean} true when the removal is held back
-     */
-    _holdRemoval(item: string, file: string, report: () => void): boolean;
-    /**
-     * Takes a held removal out, stopping its timer.
-     * @param {string} item item
-     * @param {string} file file
-     * @returns {HeldRemoval | undefined} the held removal, if any
-     */
-    _takeRemoval(item: string, file: string): HeldRemoval | undefined;
-    /**
-     * @param {string} item item
-     * @param {string} file file
-     * @returns {boolean} true when a removal of the file is held back
-     */
-    _isRemovalHeld(item: string, file: string): boolean;
-    /**
-     * @param {string} item item
-     * @param {string} file file
-     * @returns {boolean} true when a removal of the file was held back
-     */
-    _releaseRemoval(item: string, file: string): boolean;
-    /**
-     * Reports a held removal now.
-     * @param {string} item item
-     * @param {string} file file
-     */
-    _settleRemoval(item: string, file: string): void;
-    /**
-     * Reports now the held removals of a watched item.
-     * @param {string} item item
-     */
-    _settleRemovalsOf(item: string): void;
-    /**
-     * Drops the held removals of items that are not watched anymore.
-     */
-    _dropUnwatchedRemovals(): void;
-    /**
-     * Records the held removals at once, so a paused or closed watcher still
-     * knows them.
-     */
-    _flushHeldRemovals(): void;
-    _scheduleAggregated(): void;
-    /**
-     * @param {string} file absolute path
-     * @returns {string} the path to report: relative to `cwd` when it is set
-     */
-    _relative(file: string): string;
+	/**
+	 * @param {WatchOptions=} options options
+	 */
+	constructor(options?: WatchOptions | undefined);
+	/** @type {WatchOptions} */
+	options: WatchOptions;
+	aggregateTimeout: number;
+	/** @type {NormalizedWatchOptions} */
+	watcherOptions: NormalizedWatchOptions;
+	/** @type {WatcherManager} */
+	watcherManager: WatcherManager;
+	/** @type {Map<string, WatchpackFileWatcher>} */
+	fileWatchers: Map<string, WatchpackFileWatcher>;
+	/** @type {Map<string, WatchpackDirectoryWatcher>} */
+	directoryWatchers: Map<string, WatchpackDirectoryWatcher>;
+	/** @type {Set<string>} */
+	_missing: Set<string>;
+	startTime: number | undefined;
+	paused: boolean;
+	/** @type {Changes} */
+	aggregatedChanges: Changes;
+	/** @type {Removals} */
+	aggregatedRemovals: Removals;
+	/** @type {undefined | NodeJS.Timeout} */
+	aggregateTimer: undefined | NodeJS.Timeout;
+	_onTimeout(): void;
+	_atomicDelay: number;
+	/** @type {Map<string, Map<string, HeldRemoval>> | undefined} held removals by watched item and file */
+	_heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
+	/** @type {string | undefined} */
+	_cwd: string | undefined;
+	/** @type {number | undefined} */
+	_depth: number | undefined;
+	_watchId: number;
+	_readyScheduled: boolean;
+	_readyWaiting: boolean;
+	_readyEmitted: number;
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	watch(
+		arg1: string | Iterable<string>,
+		arg2?: WatchPathsOptions | undefined,
+	): void;
+	/**
+	 * @overload
+	 * @param {Iterable<string>} arg1 files
+	 * @param {Iterable<string>} arg2 directories
+	 * @param {number=} arg3 startTime
+	 * @returns {void}
+	 */
+	watch(
+		arg1: Iterable<string>,
+		arg2: Iterable<string>,
+		arg3?: number | undefined,
+	): void;
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 watch options
+	 * @returns {void}
+	 */
+	watch(arg1: WatchMethodOptions): void;
+	/**
+	 * Emits "ready" once the directory watchers of the latest `watch()` call
+	 * have done their initial scans, including the nested directories.
+	 */
+	_waitForReady(): void;
+	_checkReady(): void;
+	close(): void;
+	pause(): void;
+	/**
+	 * @returns {Record<string, number>} times
+	 */
+	getTimes(): Record<string, number>;
+	/**
+	 * @returns {TimeInfoEntries} time info entries
+	 */
+	getTimeInfoEntries(): TimeInfoEntries;
+	/**
+	 * @param {TimeInfoEntries} fileTimestamps file timestamps
+	 * @param {TimeInfoEntries} directoryTimestamps directory timestamps
+	 */
+	collectTimeInfoEntries(
+		fileTimestamps: TimeInfoEntries,
+		directoryTimestamps: TimeInfoEntries,
+	): void;
+	/**
+	 * @returns {Aggregated} aggregated info
+	 */
+	getAggregated(): Aggregated;
+	/**
+	 * Emits an error to the `error` listeners, once per error even when several
+	 * subscriptions of this instance share the directory watcher that failed.
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	_onError(err: unknown, seen: Set<unknown>): boolean;
+	/**
+	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind what happened to the file or directory
+	 */
+	_onChange(
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {string} item item
+	 * @param {number} mtime mtime
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {ChangeKind} kind what happened to the file or directory
+	 */
+	_reportChange(
+		item: string,
+		mtime: number,
+		file: string,
+		type: EventType,
+		kind: ChangeKind,
+	): void;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 * @param {boolean=} isFile true when a watched file was removed
+	 */
+	_onRemove(
+		item: string,
+		file: string,
+		type: EventType,
+		isFile?: boolean | undefined,
+	): void;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @param {EventType} type type
+	 */
+	_reportRemove(item: string, file: string, type: EventType): void;
+	/**
+	 * With the `atomic` option, holds back the removal of a file for a moment:
+	 * when the file comes back meanwhile, one change is reported instead.
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @param {() => void} report reports the removal
+	 * @returns {boolean} true when the removal is held back
+	 */
+	_holdRemoval(item: string, file: string, report: () => void): boolean;
+	/**
+	 * Takes a held removal out, stopping its timer.
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @returns {HeldRemoval | undefined} the held removal, if any
+	 */
+	_takeRemoval(item: string, file: string): HeldRemoval | undefined;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @returns {boolean} true when a removal of the file is held back
+	 */
+	_isRemovalHeld(item: string, file: string): boolean;
+	/**
+	 * @param {string} item item
+	 * @param {string} file file
+	 * @returns {boolean} true when a removal of the file was held back
+	 */
+	_releaseRemoval(item: string, file: string): boolean;
+	/**
+	 * Reports a held removal now.
+	 * @param {string} item item
+	 * @param {string} file file
+	 */
+	_settleRemoval(item: string, file: string): void;
+	/**
+	 * Reports now the held removals of a watched item.
+	 * @param {string} item item
+	 */
+	_settleRemovalsOf(item: string): void;
+	/**
+	 * Drops the held removals of items that are not watched anymore.
+	 */
+	_dropUnwatchedRemovals(): void;
+	/**
+	 * Records the held removals at once, so a paused or closed watcher still
+	 * knows them.
+	 */
+	_flushHeldRemovals(): void;
+	_scheduleAggregated(): void;
+	/**
+	 * @param {string} file absolute path
+	 * @returns {string} the path to report: relative to `cwd` when it is set
+	 */
+	_relative(file: string): string;
 }
 import globToRegExp = require("./util/globToRegExp");
 import { EventEmitter } from "events";
 declare class WatchpackFileWatcher {
-    /**
-     * @param {Watchpack} watchpack watchpack
-     * @param {Watcher<FileWatcherEvents>} watcher watcher
-     * @param {string | string[]} files files
-     */
-    constructor(watchpack: Watchpack, watcher: Watcher<FileWatcherEvents>, files: string | string[]);
-    watchpack: Watchpack;
-    /** @type {string[]} */
-    files: string[];
-    watcher: import("./DirectoryWatcher").Watcher<import("./DirectoryWatcher").FileWatcherEvents>;
-    /**
-     * @param {string | string[]} files files
-     */
-    update(files: string | string[]): void;
-    /**
-     * @param {unknown} err error
-     * @param {Set<unknown>} seen owners already reached
-     * @returns {boolean} true when a listener took the error
-     */
-    onError(err: unknown, seen: Set<unknown>): boolean;
-    close(): void;
+	/**
+	 * @param {Watchpack} watchpack watchpack
+	 * @param {Watcher<FileWatcherEvents>} watcher watcher
+	 * @param {string | string[]} files files
+	 */
+	constructor(
+		watchpack: Watchpack,
+		watcher: Watcher<FileWatcherEvents>,
+		files: string | string[],
+	);
+	watchpack: Watchpack;
+	/** @type {string[]} */
+	files: string[];
+	watcher: import("./DirectoryWatcher").Watcher<
+		import("./DirectoryWatcher").FileWatcherEvents
+	>;
+	/**
+	 * @param {string | string[]} files files
+	 */
+	update(files: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
+	close(): void;
 }
 declare class WatchpackDirectoryWatcher {
-    /**
-     * @param {Watchpack} watchpack watchpack
-     * @param {Watcher<DirectoryWatcherEvents>} watcher watcher
-     * @param {string} directories directories
-     */
-    constructor(watchpack: Watchpack, watcher: Watcher<DirectoryWatcherEvents>, directories: string);
-    watchpack: Watchpack;
-    /** @type {string[]} */
-    directories: string[];
-    watcher: import("./DirectoryWatcher").Watcher<import("./DirectoryWatcher").DirectoryWatcherEvents>;
-    /**
-     * @param {string | string[]} directories directories
-     */
-    update(directories: string | string[]): void;
-    /**
-     * @param {unknown} err error
-     * @param {Set<unknown>} seen owners already reached
-     * @returns {boolean} true when a listener took the error
-     */
-    onError(err: unknown, seen: Set<unknown>): boolean;
-    close(): void;
+	/**
+	 * @param {Watchpack} watchpack watchpack
+	 * @param {Watcher<DirectoryWatcherEvents>} watcher watcher
+	 * @param {string} directories directories
+	 */
+	constructor(
+		watchpack: Watchpack,
+		watcher: Watcher<DirectoryWatcherEvents>,
+		directories: string,
+	);
+	watchpack: Watchpack;
+	/** @type {string[]} */
+	directories: string[];
+	watcher: import("./DirectoryWatcher").Watcher<
+		import("./DirectoryWatcher").DirectoryWatcherEvents
+	>;
+	/**
+	 * @param {string | string[]} directories directories
+	 */
+	update(directories: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
+	close(): void;
 }

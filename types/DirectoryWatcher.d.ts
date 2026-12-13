@@ -20,464 +20,559 @@ export = DirectoryWatcher;
  * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
  */
 declare class DirectoryWatcher extends EventEmitter<{
-    /**
-     * change event
-     */
-    change: [target: string, mtime: string, type: import("./index").EventType, initial: boolean];
-    /**
-     * closed event
-     */
-    closed: [];
+	/**
+	 * change event
+	 */
+	change: [
+		target: string,
+		mtime: string,
+		type: import("./index").EventType,
+		initial: boolean,
+	];
+	/**
+	 * closed event
+	 */
+	closed: [];
 }> {
-    /**
-     * @param {WatcherManager} watcherManager a watcher manager
-     * @param {string} directoryPath directory path
-     * @param {DirectoryWatcherOptions=} options options
-     */
-    constructor(watcherManager: WatcherManager, directoryPath: string, options?: DirectoryWatcherOptions | undefined);
-    watcherManager: import("./getWatcherManager").WatcherManager;
-    options: DirectoryWatcherOptions;
-    reportPermissionErrors: boolean;
-    path: string;
-    /** @type {Map<string, Entry>} */
-    files: Map<string, Entry>;
-    /** @type {Map<string, number>} */
-    filesWithoutCase: Map<string, number>;
-    /** @type {boolean | undefined} */
-    caseInsensitive: boolean | undefined;
-    /** @type {Map<string, Watcher<DirectoryWatcherEvents> | boolean>} */
-    directories: Map<string, Watcher<DirectoryWatcherEvents> | boolean>;
-    /** @type {Map<string, number>} */
-    directoriesWithoutCase: Map<string, number>;
-    /** @type {Map<string, number>} */
-    directorySafeTimes: Map<string, number>;
-    /** @type {Map<string, Watcher<FileWatcherEvents>>} */
-    _symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
-    lastWatchEvent: number;
-    lastRemoval: number;
-    initialScan: boolean;
-    /** @type {undefined | (() => void)[]} */
-    _readyCallbacks: undefined | (() => void)[];
-    /** @type {undefined | Set<() => void>} */
-    _pendingReady: undefined | Set<() => void>;
-    _pendingSymlinks: number;
-    ignored: import("./index").IgnoredFunction;
-    nestedWatching: boolean;
-    watchDepth: number;
-    /** @type {number | false} */
-    polledWatching: number | false;
-    /** @type {undefined | NodeJS.Timeout} */
-    timeout: undefined | NodeJS.Timeout;
-    /** @type {null | InitialScanRemoved} */
-    initialScanRemoved: null | InitialScanRemoved;
-    /** @type {undefined | number} */
-    initialScanFinished: undefined | number;
-    /** @type {Map<string, number>} */
-    removedTimes: Map<string, number>;
-    /** @type {Map<string, AnyWatcher | Set<AnyWatcher>>} */
-    watchers: Map<string, AnyWatcher | Set<AnyWatcher>>;
-    /** @type {Watcher<FileWatcherEvents> | null} */
-    parentWatcher: Watcher<FileWatcherEvents> | null;
-    /** @type {undefined | NodeJS.Timeout} */
-    retryTimeout: undefined | NodeJS.Timeout;
-    refs: number;
-    /** @type {Map<string, boolean>} */
-    _activeEvents: Map<string, boolean>;
-    closed: boolean;
-    scanning: boolean;
-    scanAgain: boolean;
-    scanAgainInitial: boolean;
-    exists: boolean;
-    removalReported: boolean;
-    /** @type {string[] | undefined} */
-    realChain: string[] | undefined;
-    /** @type {SymlinkScope | undefined} */
-    symlinkScope: SymlinkScope | undefined;
-    /** @type {Map<string, string> | undefined} */
-    _followedSymlinkDirs: Map<string, string> | undefined;
-    /** @type {Map<string, number> | undefined} */
-    _symlinkResolutions: Map<string, number> | undefined;
-    _followSymlinksAfterScan: boolean;
-    _removals: number;
-    createWatcher(): void;
-    watcher: watchEventSource.Watcher | null | undefined;
-    /**
-     * @template {(watcher: Watcher<EventMap>) => void} T
-     * @param {string} path path
-     * @param {T} fn function
-     */
-    forEachWatcher<T extends (watcher: Watcher<EventMap>) => void>(path: string, fn: T): void;
-    /**
-     * Emits "remove" to the watchers of a removed item.
-     * @param {string} itemPath an item path
-     * @param {EventType} type event type
-     * @param {boolean} isFile true when a file was removed, not a directory
-     */
-    emitRemove(itemPath: string, type: EventType, isFile: boolean): void;
-    /**
-     * @param {string} itemPath an item path
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {EventType} type even type
-     */
-    setMissing(itemPath: string, initial: boolean, type: EventType): void;
-    /**
-     * @param {string} itemPath an item path
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {EventType} type event type
-     */
-    removeDirectory(itemPath: string, initial: boolean, type: EventType): void;
-    /**
-     * @param {string} itemPath an item path
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {EventType} type event type
-     */
-    removeFile(itemPath: string, initial: boolean, type: EventType): void;
-    /**
-     * Remembers when a file was removed, for watchers that attach later.
-     * @param {string} itemPath an item path
-     */
-    setRemovedTime(itemPath: string): void;
-    /**
-     * @param {string} target a target to set file time
-     * @param {number} mtime mtime
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {boolean} ignoreWhenEqual true to ignore when equal, otherwise false
-     * @param {EventType} type type
-     */
-    setFileTime(target: string, mtime: number, initial: boolean, ignoreWhenEqual: boolean, type: EventType): void;
-    /**
-     * @param {string} directoryPath directory path
-     * @param {number} birthtime birthtime
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {EventType} type even type
-     * @param {string=} realPath real path of a symlinked directory that is followed
-     */
-    setDirectory(directoryPath: string, birthtime: number, initial: boolean, type: EventType, realPath?: string | undefined): void;
-    /**
-     * Reports what is known already in a directory that appeared, when its
-     * nested watcher was reused: another watcher may have scanned it before,
-     * so no scan reports its content again. Later scan results come as events.
-     * @param {string} directoryPath directory path
-     * @param {EventType} type event type
-     */
-    reportKnownContent(directoryPath: string, type: EventType): void;
-    /**
-     * What the scans found in this directory and in the nested ones: only
-     * real names, not the paths that watchers subscribed to (on a
-     * case-insensitive file system those can name a file in other casing)
-     * @param {Map<string, Entry>} files files found
-     * @param {string[]} directories directories found
-     */
-    collectScanned(files: Map<string, Entry>, directories: string[]): void;
-    /**
-     * @param {string} directoryPath directory path
-     * @param {string=} realPath real path of a symlinked directory that is followed
-     * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then
-     */
-    createNestedWatcher(directoryPath: string, realPath?: string | undefined, appeared?: boolean | undefined): void;
-    /**
-     * @returns {boolean} true while subdirectories are watched too: a watcher of this directory itself asks for at least one level of them
-     */
-    descends(): boolean;
-    /**
-     * Watches as many levels of subdirectories as the watchers of this
-     * directory itself ask for, after one of them was added or closed or
-     * asks for another depth.
-     */
-    updateNesting(): void;
-    /**
-     * Watches the subdirectories, after nested watching started or the
-     * watchers of this directory itself asked for subdirectories again.
-     */
-    startDescending(): void;
-    /**
-     * Stops watching the subdirectories, once no watcher of this directory
-     * itself asks for them. The symlinked directories it followed are left to
-     * other links.
-     */
-    stopDescending(): void;
-    /**
-     * Links of this directory that wait for another link to give up a
-     * symlinked directory wait no more.
-     */
-    leaveSymlinkWaiting(): void;
-    /**
-     * Follows the symlinks among the known files, now or once the initial
-     * scan is done.
-     */
-    followSymlinksLater(): void;
-    /**
-     * @param {boolean} flag true when nested, otherwise false
-     */
-    setNestedWatching(flag: boolean): void;
-    /**
-     * Follows the symlinks among the known files, once nested watching starts
-     * after they were scanned.
-     */
-    followKnownSymlinks(): void;
-    /**
-     * @returns {SymlinkScope} the symlinked directories followed in this tree
-     */
-    getSymlinkScope(): SymlinkScope;
-    /**
-     * @returns {string[]} real paths of this directory and of the symlinked directories followed to reach it
-     */
-    getRealChain(): string[];
-    /**
-     * Whether a symlinked directory is followed by nested watching: not when
-     * it is, or holds, a directory already on the way here (a cycle), and not
-     * when another link in this tree already follows it (in linked workspaces
-     * the links between packages would otherwise be followed along every
-     * path, a number of watchers that grows exponentially).
-     * @param {string} itemPath path of the symlink
-     * @param {string} realPath real path of its target directory
-     * @returns {boolean} true when it is followed
-     */
-    followSymlinkDirectory(itemPath: string, realPath: string): boolean;
-    /**
-     * Lets another link to a real path follow it, once the link that
-     * followed it no longer does.
-     * @param {string} realPath real path of a symlinked directory
-     * @param {string} itemPath the link that followed it
-     */
-    releaseSymlinkTarget(realPath: string, itemPath: string): void;
-    /**
-     * Forgets a link that waited to follow a symlinked directory.
-     * @param {string} itemPath path of the link
-     */
-    forgetWaitingSymlink(itemPath: string): void;
-    /**
-     * @param {string} itemPath path of a directory entry that is no longer followed as a symlinked directory
-     */
-    unfollowSymlinkDirectory(itemPath: string): void;
-    /**
-     * Watches the target of a symlink to a file outside this directory, or
-     * stops watching the old one.
-     * @param {string} itemPath path of the symlink
-     * @param {string | null} realPath real path of its target, null when there is none to watch
-     */
-    updateSymlinkTarget(itemPath: string, realPath: string | null): void;
-    /**
-     * Resolves a symlink for nested watching with followSymlinks.
-     * @param {string} itemPath path of the symlink
-     * @param {(kind: "file" | "directory" | "other" | "stale", realPath?: string, targetStats?: import("fs").Stats, previous?: string) => void} callback called with what the symlink is followed as, "stale" when a newer observation of it superseded this one, and the real path it followed before
-     */
-    resolveSymlink(itemPath: string, callback: (kind: "file" | "directory" | "other" | "stale", realPath?: string, targetStats?: import("fs").Stats, previous?: string) => void): void;
-    /**
-     * Applies what lstat says about an item of this directory.
-     * @param {string} itemPath an item path
-     * @param {import("fs").Stats} stats lstat of the item
-     * @param {boolean} initial true when initial, otherwise false
-     * @param {boolean} scan true when the item was seen in a scan, false for an event
-     * @param {EventType} type event type, for an event
-     * @param {() => void} callback called once applied
-     */
-    applyStats(itemPath: string, stats: import("fs").Stats, initial: boolean, scan: boolean, type: EventType, callback: () => void): void;
-    /**
-     * @param {Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>} watcher a watcher of this directory watcher that was closed
-     */
-    onWatcherClosed(watcher: Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>): void;
-    /**
-     * @param {string} target a target to watch
-     * @param {number=} startTime start time
-     * @param {number=} depth for this directory itself: how many levels of its subdirectories are watched too, all by default
-     * @returns {Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>} watcher
-     */
-    watch(target: string, startTime?: number | undefined, depth?: number | undefined): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
-    /**
-     * What is known about the target, as the initial scan reports it to a
-     * watcher that attached with start time 0.
-     * @param {string} target the watched path
-     * @returns {[string | undefined, number, "add" | "add-dir"][]} the path (none for the target itself), mtime and kind of each known entry
-     */
-    collectKnown(target: string): [string | undefined, number, "add" | "add-dir"][];
-    /**
-     * @param {Set<DirectoryWatcher>} visited directory watchers already counted
-     * @param {number=} depth how many levels of subdirectories count, all when undefined
-     * @returns {number} the latest safe time or removal of this directory and, while nested watching, its subdirectories
-     */
-    getSafeTime(visited: Set<DirectoryWatcher>, depth?: number | undefined): number;
-    /**
-     * @param {EventType} eventType event type
-     * @param {string=} filename filename
-     */
-    onWatchEvent(eventType: EventType, filename?: string | undefined): void;
-    /**
-     * @param {unknown=} err error
-     */
-    onWatcherError(err?: unknown | undefined): void;
-    /**
-     * Polls the directory, which still exists, when the OS cannot watch it.
-     * @param {unknown} err watcher limit error
-     */
-    pollAfterWatcherLimit(err: unknown): void;
-    /**
-     * With `ignorePermissionErrors: false`, reports an error for an entry that
-     * cannot be read for lack of permission. The entry is handled as missing
-     * all the same. EPERM is not reported: Windows also gives it for a
-     * directory that was removed. An ignored entry is not watched, so its
-     * errors are not reported.
-     * @param {NodeJS.ErrnoException} err error
-     * @param {string} label label
-     * @param {string} itemPath the entry that cannot be read
-     * @returns {boolean} true when a listener closed this watcher
-     */
-    reportPermissionError(err: NodeJS.ErrnoException, label: string, itemPath: string): boolean;
-    /**
-     * @param {Error | NodeJS.ErrnoException=} err error
-     */
-    onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
-    /**
-     * Passes an error to the `error` listeners of the Watchpack instances that
-     * use this directory, or logs it when none listens.
-     * @param {unknown} err error
-     * @param {string} label what failed, for the log
-     */
-    reportError(err: unknown, label: string): void;
-    /**
-     * Passes an error to the owners of the watchers of this directory: the
-     * Watchpack subscriptions, and the directory watchers that watch this one
-     * as nested directory or symlink target.
-     * @param {unknown} err error
-     * @param {Set<unknown>} seen directory watchers and Watchpack instances already reached, so each gets an error once
-     * @param {number} last seq of the last watcher created when the error happened: watchers created later, e.g. by a listener, do not get it
-     * @returns {boolean} true when a listener took the error
-     */
-    onError(err: unknown, seen: Set<unknown>, last: number): boolean;
-    /**
-     * Calls back once the initial scan of this directory, the discovery of the
-     * symlinks it follows, and the same for the nested directories watched at
-     * that point, are done (or the watcher closed).
-     * @param {() => void} callback callback
-     */
-    whenReady(callback: () => void): void;
-    /**
-     * @param {DirectoryWatcher[]} nested the nested watchers waited for
-     * @returns {boolean} true when the wait for them may not be enough anymore: symlinks to resolve, or nested watchers not waited for
-     */
-    nestedChanged(nested: DirectoryWatcher[]): boolean;
-    flushReadyCallbacks(): void;
-    /**
-     * @param {Error | NodeJS.ErrnoException=} err error
-     */
-    onScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
-    /**
-     * @param {Error | NodeJS.ErrnoException=} err error
-     */
-    logScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
-    onScanFinished(): void;
-    /**
-     * @param {string} reason a reason
-     * @param {boolean=} gone false when the directory may still be there, e.g. but unreadable
-     */
-    onDirectoryRemoved(reason: string, gone?: boolean | undefined): void;
-    /**
-     * Watches the directory anew, e.g. after it was replaced by another one.
-     */
-    restartWatcher(): void;
-    /**
-     * Creates the watcher once the parent directory reports this path.
-     * @param {number} mtime mtime
-     * @param {EventType} type type
-     */
-    retryWatcher(mtime: number, type: EventType): void;
-    /**
-     * @param {number=} startTime start time of the watcher in the parent directory
-     * @param {boolean=} gone true when the directory was found missing
-     */
-    watchInParentDirectory(startTime?: number | undefined, gone?: boolean | undefined): void;
-    /**
-     * The parent directory reports this path only when it changes there: one
-     * that missed the removal still lists it, and reports nothing when it is
-     * created again.
-     */
-    checkParentDirectory(): void;
-    /**
-     * @param {boolean} initial true when initial, otherwise false
-     */
-    doScan(initial: boolean): void;
-    /**
-     * @returns {Record<string, number>} times
-     */
-    getTimes(): Record<string, number>;
-    /**
-     * @param {TimeInfoEntries} fileTimestamps file timestamps
-     * @param {TimeInfoEntries} directoryTimestamps directory timestamps
-     * @returns {number} safe time
-     */
-    collectTimeInfoEntries(fileTimestamps: TimeInfoEntries, directoryTimestamps: TimeInfoEntries): number;
-    /**
-     * Sets a known directory, counting its lowercased name when it is new.
-     * @param {string} directoryPath directory path
-     * @param {Watcher<DirectoryWatcherEvents> | boolean} value its nested watcher, or true
-     */
-    setDirectoryEntry(directoryPath: string, value: Watcher<DirectoryWatcherEvents> | boolean): void;
-    /**
-     * Forgets a known directory and the count of its lowercased name.
-     * @param {string} directoryPath directory path
-     */
-    deleteDirectoryEntry(directoryPath: string): void;
-    /**
-     * @param {string} target a watched path that is not in `files`
-     * @returns {string | undefined} the file it names on a case-insensitive file system
-     */
-    getFileWithOtherCase(target: string): string | undefined;
-    /**
-     * @param {string} target a watched path that is not in `directories`
-     * @returns {string | undefined} the directory it names on a case-insensitive file system
-     */
-    getDirectoryWithOtherCase(target: string): string | undefined;
-    /**
-     * Whether a name in other casing is the known entry, as it is on a
-     * case-insensitive file system; finds that out once when unknown.
-     * @param {string} target a watched path
-     * @param {string} known a known entry whose name differs only in case
-     * @returns {boolean} true when both name the same entry
-     */
-    isSameEntry(target: string, known: string): boolean;
-    close(): void;
+	/**
+	 * @param {WatcherManager} watcherManager a watcher manager
+	 * @param {string} directoryPath directory path
+	 * @param {DirectoryWatcherOptions=} options options
+	 */
+	constructor(
+		watcherManager: WatcherManager,
+		directoryPath: string,
+		options?: DirectoryWatcherOptions | undefined,
+	);
+	watcherManager: import("./getWatcherManager").WatcherManager;
+	options: DirectoryWatcherOptions;
+	reportPermissionErrors: boolean;
+	path: string;
+	/** @type {Map<string, Entry>} */
+	files: Map<string, Entry>;
+	/** @type {Map<string, number>} */
+	filesWithoutCase: Map<string, number>;
+	/** @type {boolean | undefined} */
+	caseInsensitive: boolean | undefined;
+	/** @type {Map<string, Watcher<DirectoryWatcherEvents> | boolean>} */
+	directories: Map<string, Watcher<DirectoryWatcherEvents> | boolean>;
+	/** @type {Map<string, number>} */
+	directoriesWithoutCase: Map<string, number>;
+	/** @type {Map<string, number>} */
+	directorySafeTimes: Map<string, number>;
+	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
+	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
+	lastWatchEvent: number;
+	lastRemoval: number;
+	initialScan: boolean;
+	/** @type {undefined | (() => void)[]} */
+	_readyCallbacks: undefined | (() => void)[];
+	/** @type {undefined | Set<() => void>} */
+	_pendingReady: undefined | Set<() => void>;
+	_pendingSymlinks: number;
+	ignored: import("./index").IgnoredFunction;
+	nestedWatching: boolean;
+	watchDepth: number;
+	/** @type {number | false} */
+	polledWatching: number | false;
+	/** @type {undefined | NodeJS.Timeout} */
+	timeout: undefined | NodeJS.Timeout;
+	/** @type {null | InitialScanRemoved} */
+	initialScanRemoved: null | InitialScanRemoved;
+	/** @type {undefined | number} */
+	initialScanFinished: undefined | number;
+	/** @type {Map<string, number>} */
+	removedTimes: Map<string, number>;
+	/** @type {Map<string, AnyWatcher | Set<AnyWatcher>>} */
+	watchers: Map<string, AnyWatcher | Set<AnyWatcher>>;
+	/** @type {Watcher<FileWatcherEvents> | null} */
+	parentWatcher: Watcher<FileWatcherEvents> | null;
+	/** @type {undefined | NodeJS.Timeout} */
+	retryTimeout: undefined | NodeJS.Timeout;
+	refs: number;
+	/** @type {Map<string, boolean>} */
+	_activeEvents: Map<string, boolean>;
+	closed: boolean;
+	scanning: boolean;
+	scanAgain: boolean;
+	scanAgainInitial: boolean;
+	exists: boolean;
+	removalReported: boolean;
+	/** @type {string[] | undefined} */
+	realChain: string[] | undefined;
+	/** @type {SymlinkScope | undefined} */
+	symlinkScope: SymlinkScope | undefined;
+	/** @type {Map<string, string> | undefined} */
+	_followedSymlinkDirs: Map<string, string> | undefined;
+	/** @type {Map<string, number> | undefined} */
+	_symlinkResolutions: Map<string, number> | undefined;
+	_followSymlinksAfterScan: boolean;
+	_removals: number;
+	createWatcher(): void;
+	watcher: watchEventSource.Watcher | null | undefined;
+	/**
+	 * @template {(watcher: Watcher<EventMap>) => void} T
+	 * @param {string} path path
+	 * @param {T} fn function
+	 */
+	forEachWatcher<T extends (watcher: Watcher<EventMap>) => void>(
+		path: string,
+		fn: T,
+	): void;
+	/**
+	 * Emits "remove" to the watchers of a removed item.
+	 * @param {string} itemPath an item path
+	 * @param {EventType} type event type
+	 * @param {boolean} isFile true when a file was removed, not a directory
+	 */
+	emitRemove(itemPath: string, type: EventType, isFile: boolean): void;
+	/**
+	 * @param {string} itemPath an item path
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type even type
+	 */
+	setMissing(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * @param {string} itemPath an item path
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type event type
+	 */
+	removeDirectory(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * @param {string} itemPath an item path
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type event type
+	 */
+	removeFile(itemPath: string, initial: boolean, type: EventType): void;
+	/**
+	 * Remembers when a file was removed, for watchers that attach later.
+	 * @param {string} itemPath an item path
+	 */
+	setRemovedTime(itemPath: string): void;
+	/**
+	 * @param {string} target a target to set file time
+	 * @param {number} mtime mtime
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {boolean} ignoreWhenEqual true to ignore when equal, otherwise false
+	 * @param {EventType} type type
+	 */
+	setFileTime(
+		target: string,
+		mtime: number,
+		initial: boolean,
+		ignoreWhenEqual: boolean,
+		type: EventType,
+	): void;
+	/**
+	 * @param {string} directoryPath directory path
+	 * @param {number} birthtime birthtime
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {EventType} type even type
+	 * @param {string=} realPath real path of a symlinked directory that is followed
+	 */
+	setDirectory(
+		directoryPath: string,
+		birthtime: number,
+		initial: boolean,
+		type: EventType,
+		realPath?: string | undefined,
+	): void;
+	/**
+	 * Reports what is known already in a directory that appeared, when its
+	 * nested watcher was reused: another watcher may have scanned it before,
+	 * so no scan reports its content again. Later scan results come as events.
+	 * @param {string} directoryPath directory path
+	 * @param {EventType} type event type
+	 */
+	reportKnownContent(directoryPath: string, type: EventType): void;
+	/**
+	 * What the scans found in this directory and in the nested ones: only
+	 * real names, not the paths that watchers subscribed to (on a
+	 * case-insensitive file system those can name a file in other casing)
+	 * @param {Map<string, Entry>} files files found
+	 * @param {string[]} directories directories found
+	 */
+	collectScanned(files: Map<string, Entry>, directories: string[]): void;
+	/**
+	 * @param {string} directoryPath directory path
+	 * @param {string=} realPath real path of a symlinked directory that is followed
+	 * @param {boolean=} appeared true when the directory appeared after the initial scan: all its content is new then
+	 */
+	createNestedWatcher(
+		directoryPath: string,
+		realPath?: string | undefined,
+		appeared?: boolean | undefined,
+	): void;
+	/**
+	 * @returns {boolean} true while subdirectories are watched too: a watcher of this directory itself asks for at least one level of them
+	 */
+	descends(): boolean;
+	/**
+	 * Watches as many levels of subdirectories as the watchers of this
+	 * directory itself ask for, after one of them was added or closed or
+	 * asks for another depth.
+	 */
+	updateNesting(): void;
+	/**
+	 * Watches the subdirectories, after nested watching started or the
+	 * watchers of this directory itself asked for subdirectories again.
+	 */
+	startDescending(): void;
+	/**
+	 * Stops watching the subdirectories, once no watcher of this directory
+	 * itself asks for them. The symlinked directories it followed are left to
+	 * other links.
+	 */
+	stopDescending(): void;
+	/**
+	 * Links of this directory that wait for another link to give up a
+	 * symlinked directory wait no more.
+	 */
+	leaveSymlinkWaiting(): void;
+	/**
+	 * Follows the symlinks among the known files, now or once the initial
+	 * scan is done.
+	 */
+	followSymlinksLater(): void;
+	/**
+	 * @param {boolean} flag true when nested, otherwise false
+	 */
+	setNestedWatching(flag: boolean): void;
+	/**
+	 * Follows the symlinks among the known files, once nested watching starts
+	 * after they were scanned.
+	 */
+	followKnownSymlinks(): void;
+	/**
+	 * @returns {SymlinkScope} the symlinked directories followed in this tree
+	 */
+	getSymlinkScope(): SymlinkScope;
+	/**
+	 * @returns {string[]} real paths of this directory and of the symlinked directories followed to reach it
+	 */
+	getRealChain(): string[];
+	/**
+	 * Whether a symlinked directory is followed by nested watching: not when
+	 * it is, or holds, a directory already on the way here (a cycle), and not
+	 * when another link in this tree already follows it (in linked workspaces
+	 * the links between packages would otherwise be followed along every
+	 * path, a number of watchers that grows exponentially).
+	 * @param {string} itemPath path of the symlink
+	 * @param {string} realPath real path of its target directory
+	 * @returns {boolean} true when it is followed
+	 */
+	followSymlinkDirectory(itemPath: string, realPath: string): boolean;
+	/**
+	 * Lets another link to a real path follow it, once the link that
+	 * followed it no longer does.
+	 * @param {string} realPath real path of a symlinked directory
+	 * @param {string} itemPath the link that followed it
+	 */
+	releaseSymlinkTarget(realPath: string, itemPath: string): void;
+	/**
+	 * Forgets a link that waited to follow a symlinked directory.
+	 * @param {string} itemPath path of the link
+	 */
+	forgetWaitingSymlink(itemPath: string): void;
+	/**
+	 * @param {string} itemPath path of a directory entry that is no longer followed as a symlinked directory
+	 */
+	unfollowSymlinkDirectory(itemPath: string): void;
+	/**
+	 * Watches the target of a symlink to a file outside this directory, or
+	 * stops watching the old one.
+	 * @param {string} itemPath path of the symlink
+	 * @param {string | null} realPath real path of its target, null when there is none to watch
+	 */
+	updateSymlinkTarget(itemPath: string, realPath: string | null): void;
+	/**
+	 * Resolves a symlink for nested watching with followSymlinks.
+	 * @param {string} itemPath path of the symlink
+	 * @param {(kind: "file" | "directory" | "other" | "stale", realPath?: string, targetStats?: import("fs").Stats, previous?: string) => void} callback called with what the symlink is followed as, "stale" when a newer observation of it superseded this one, and the real path it followed before
+	 */
+	resolveSymlink(
+		itemPath: string,
+		callback: (
+			kind: "file" | "directory" | "other" | "stale",
+			realPath?: string,
+			targetStats?: import("fs").Stats,
+			previous?: string,
+		) => void,
+	): void;
+	/**
+	 * Applies what lstat says about an item of this directory.
+	 * @param {string} itemPath an item path
+	 * @param {import("fs").Stats} stats lstat of the item
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @param {boolean} scan true when the item was seen in a scan, false for an event
+	 * @param {EventType} type event type, for an event
+	 * @param {() => void} callback called once applied
+	 */
+	applyStats(
+		itemPath: string,
+		stats: import("fs").Stats,
+		initial: boolean,
+		scan: boolean,
+		type: EventType,
+		callback: () => void,
+	): void;
+	/**
+	 * @param {Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>} watcher a watcher of this directory watcher that was closed
+	 */
+	onWatcherClosed(
+		watcher: Watcher<FileWatcherEvents> | Watcher<DirectoryWatcherEvents>,
+	): void;
+	/**
+	 * @param {string} target a target to watch
+	 * @param {number=} startTime start time
+	 * @param {number=} depth for this directory itself: how many levels of its subdirectories are watched too, all by default
+	 * @returns {Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>} watcher
+	 */
+	watch(
+		target: string,
+		startTime?: number | undefined,
+		depth?: number | undefined,
+	): Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
+	/**
+	 * What is known about the target, as the initial scan reports it to a
+	 * watcher that attached with start time 0.
+	 * @param {string} target the watched path
+	 * @returns {[string | undefined, number, "add" | "add-dir"][]} the path (none for the target itself), mtime and kind of each known entry
+	 */
+	collectKnown(
+		target: string,
+	): [string | undefined, number, "add" | "add-dir"][];
+	/**
+	 * @param {Set<DirectoryWatcher>} visited directory watchers already counted
+	 * @param {number=} depth how many levels of subdirectories count, all when undefined
+	 * @returns {number} the latest safe time or removal of this directory and, while nested watching, its subdirectories
+	 */
+	getSafeTime(
+		visited: Set<DirectoryWatcher>,
+		depth?: number | undefined,
+	): number;
+	/**
+	 * @param {EventType} eventType event type
+	 * @param {string=} filename filename
+	 */
+	onWatchEvent(eventType: EventType, filename?: string | undefined): void;
+	/**
+	 * @param {unknown=} err error
+	 */
+	onWatcherError(err?: unknown | undefined): void;
+	/**
+	 * Polls the directory, which still exists, when the OS cannot watch it.
+	 * @param {unknown} err watcher limit error
+	 */
+	pollAfterWatcherLimit(err: unknown): void;
+	/**
+	 * With `ignorePermissionErrors: false`, reports an error for an entry that
+	 * cannot be read for lack of permission. The entry is handled as missing
+	 * all the same. EPERM is not reported: Windows also gives it for a
+	 * directory that was removed. An ignored entry is not watched, so its
+	 * errors are not reported.
+	 * @param {NodeJS.ErrnoException} err error
+	 * @param {string} label label
+	 * @param {string} itemPath the entry that cannot be read
+	 * @returns {boolean} true when a listener closed this watcher
+	 */
+	reportPermissionError(
+		err: NodeJS.ErrnoException,
+		label: string,
+		itemPath: string,
+	): boolean;
+	/**
+	 * @param {Error | NodeJS.ErrnoException=} err error
+	 */
+	onStatsError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
+	/**
+	 * Passes an error to the `error` listeners of the Watchpack instances that
+	 * use this directory, or logs it when none listens.
+	 * @param {unknown} err error
+	 * @param {string} label what failed, for the log
+	 */
+	reportError(err: unknown, label: string): void;
+	/**
+	 * Passes an error to the owners of the watchers of this directory: the
+	 * Watchpack subscriptions, and the directory watchers that watch this one
+	 * as nested directory or symlink target.
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen directory watchers and Watchpack instances already reached, so each gets an error once
+	 * @param {number} last seq of the last watcher created when the error happened: watchers created later, e.g. by a listener, do not get it
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>, last: number): boolean;
+	/**
+	 * Calls back once the initial scan of this directory, the discovery of the
+	 * symlinks it follows, and the same for the nested directories watched at
+	 * that point, are done (or the watcher closed).
+	 * @param {() => void} callback callback
+	 */
+	whenReady(callback: () => void): void;
+	/**
+	 * @param {DirectoryWatcher[]} nested the nested watchers waited for
+	 * @returns {boolean} true when the wait for them may not be enough anymore: symlinks to resolve, or nested watchers not waited for
+	 */
+	nestedChanged(nested: DirectoryWatcher[]): boolean;
+	flushReadyCallbacks(): void;
+	/**
+	 * @param {Error | NodeJS.ErrnoException=} err error
+	 */
+	onScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
+	/**
+	 * @param {Error | NodeJS.ErrnoException=} err error
+	 */
+	logScanError(err?: (Error | NodeJS.ErrnoException) | undefined): void;
+	onScanFinished(): void;
+	/**
+	 * @param {string} reason a reason
+	 * @param {boolean=} gone false when the directory may still be there, e.g. but unreadable
+	 */
+	onDirectoryRemoved(reason: string, gone?: boolean | undefined): void;
+	/**
+	 * Watches the directory anew, e.g. after it was replaced by another one.
+	 */
+	restartWatcher(): void;
+	/**
+	 * Creates the watcher once the parent directory reports this path.
+	 * @param {number} mtime mtime
+	 * @param {EventType} type type
+	 */
+	retryWatcher(mtime: number, type: EventType): void;
+	/**
+	 * @param {number=} startTime start time of the watcher in the parent directory
+	 * @param {boolean=} gone true when the directory was found missing
+	 */
+	watchInParentDirectory(
+		startTime?: number | undefined,
+		gone?: boolean | undefined,
+	): void;
+	/**
+	 * The parent directory reports this path only when it changes there: one
+	 * that missed the removal still lists it, and reports nothing when it is
+	 * created again.
+	 */
+	checkParentDirectory(): void;
+	/**
+	 * @param {boolean} initial true when initial, otherwise false
+	 */
+	doScan(initial: boolean): void;
+	/**
+	 * @returns {Record<string, number>} times
+	 */
+	getTimes(): Record<string, number>;
+	/**
+	 * @param {TimeInfoEntries} fileTimestamps file timestamps
+	 * @param {TimeInfoEntries} directoryTimestamps directory timestamps
+	 * @returns {number} safe time
+	 */
+	collectTimeInfoEntries(
+		fileTimestamps: TimeInfoEntries,
+		directoryTimestamps: TimeInfoEntries,
+	): number;
+	/**
+	 * Sets a known directory, counting its lowercased name when it is new.
+	 * @param {string} directoryPath directory path
+	 * @param {Watcher<DirectoryWatcherEvents> | boolean} value its nested watcher, or true
+	 */
+	setDirectoryEntry(
+		directoryPath: string,
+		value: Watcher<DirectoryWatcherEvents> | boolean,
+	): void;
+	/**
+	 * Forgets a known directory and the count of its lowercased name.
+	 * @param {string} directoryPath directory path
+	 */
+	deleteDirectoryEntry(directoryPath: string): void;
+	/**
+	 * @param {string} target a watched path that is not in `files`
+	 * @returns {string | undefined} the file it names on a case-insensitive file system
+	 */
+	getFileWithOtherCase(target: string): string | undefined;
+	/**
+	 * @param {string} target a watched path that is not in `directories`
+	 * @returns {string | undefined} the directory it names on a case-insensitive file system
+	 */
+	getDirectoryWithOtherCase(target: string): string | undefined;
+	/**
+	 * Whether a name in other casing is the known entry, as it is on a
+	 * case-insensitive file system; finds that out once when unknown.
+	 * @param {string} target a watched path
+	 * @param {string} known a known entry whose name differs only in case
+	 * @returns {boolean} true when both name the same entry
+	 */
+	isSameEntry(target: string, known: string): boolean;
+	close(): void;
 }
 declare namespace DirectoryWatcher {
-    export { EXISTANCE_ONLY_TIME_ENTRY, Watcher, AnyWatcher, IgnoredFunction, EventType, TimeInfoEntries, Entry, ExistenceOnlyTimeEntry, OnlySafeTimeEntry, EventMap, WatcherManager, EventSourceWatcher, FileChangeKind, ChangeKind, FileWatcherEvents, DirectoryWatcherEvents, ErrorOwner, InitialScanRemoved, SymlinkScope, WatchpackEvents, DirectoryWatcherOptions };
+	export {
+		EXISTANCE_ONLY_TIME_ENTRY,
+		Watcher,
+		AnyWatcher,
+		IgnoredFunction,
+		EventType,
+		TimeInfoEntries,
+		Entry,
+		ExistenceOnlyTimeEntry,
+		OnlySafeTimeEntry,
+		EventMap,
+		WatcherManager,
+		EventSourceWatcher,
+		FileChangeKind,
+		ChangeKind,
+		FileWatcherEvents,
+		DirectoryWatcherEvents,
+		ErrorOwner,
+		InitialScanRemoved,
+		SymlinkScope,
+		WatchpackEvents,
+		DirectoryWatcherOptions,
+	};
 }
 import { EventEmitter } from "events";
 /**
  * @template {EventMap} T
  * @extends {EventEmitter<{ [K in keyof T]: Parameters<T[K]> }>}
  */
-declare class Watcher<T extends EventMap> extends EventEmitter<{ [K in keyof T]: Parameters<T[K]>; }> {
-    /**
-     * @param {DirectoryWatcher} directoryWatcher a directory watcher
-     * @param {string} target a target to watch
-     * @param {number=} startTime start time
-     */
-    constructor(directoryWatcher: DirectoryWatcher, target: string, startTime?: number | undefined);
-    directoryWatcher: DirectoryWatcher;
-    path: string;
-    startTime: number | undefined;
-    closed: boolean;
-    attached: boolean;
-    /**
-     * what it gets reported on attach with start time 0, until then: the
-     * scan that is reporting one of them right now does not report it again
-     * @type {Set<string> | undefined}
-     */
-    knownOnAttach: Set<string> | undefined;
-    seq: number;
-    depth: number;
-    /**
-     * whom the listeners of this watcher forward events to, so that they
-     * can be shared functions rather than closures per watcher
-     * @type {unknown}
-     */
-    owner: unknown;
-    /**
-     * @param {number} mtime mtime
-     * @param {boolean} initial true when initial, otherwise false
-     * @returns {boolean} true of start time less than mtile, otherwise false
-     */
-    checkStartTime(mtime: number, initial: boolean): boolean;
-    close(): void;
+declare class Watcher<T extends EventMap> extends EventEmitter<{
+	[K in keyof T]: Parameters<T[K]>;
+}> {
+	/**
+	 * @param {DirectoryWatcher} directoryWatcher a directory watcher
+	 * @param {string} target a target to watch
+	 * @param {number=} startTime start time
+	 */
+	constructor(
+		directoryWatcher: DirectoryWatcher,
+		target: string,
+		startTime?: number | undefined,
+	);
+	directoryWatcher: DirectoryWatcher;
+	path: string;
+	startTime: number | undefined;
+	closed: boolean;
+	attached: boolean;
+	/**
+	 * what it gets reported on attach with start time 0, until then: the
+	 * scan that is reporting one of them right now does not report it again
+	 * @type {Set<string> | undefined}
+	 */
+	knownOnAttach: Set<string> | undefined;
+	seq: number;
+	depth: number;
+	/**
+	 * whom the listeners of this watcher forward events to, so that they
+	 * can be shared functions rather than closures per watcher
+	 * @type {unknown}
+	 */
+	owner: unknown;
+	/**
+	 * @param {number} mtime mtime
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @returns {boolean} true of start time less than mtile, otherwise false
+	 */
+	checkStartTime(mtime: number, initial: boolean): boolean;
+	close(): void;
 }
 import watchEventSource = require("./watchEventSource");
 /** @typedef {import("./index").IgnoredFunction} IgnoredFunction */
@@ -504,83 +599,100 @@ type EventSourceWatcher = import("./watchEventSource").Watcher;
 type FileChangeKind = "add" | "change";
 type ChangeKind = "add" | "add-dir" | "change" | "unlink" | "unlink-dir";
 type FileWatcherEvents = {
-    /**
-     * initial missing event
-     */
-    "initial-missing": (type: EventType) => void;
-    /**
-     * change event, `kind` is "add" when the file appeared, `isDirectory` is true when a directory appeared
-     */
-    change: (mtime: number, type: EventType, initial: boolean, kind: FileChangeKind, isDirectory?: boolean) => void;
-    /**
-     * remove event, `isFile` is true when a file was removed and false for a directory
-     */
-    remove: (type: EventType, isFile?: boolean) => void;
-    /**
-     * closed event
-     */
-    closed: () => void;
+	/**
+	 * initial missing event
+	 */
+	"initial-missing": (type: EventType) => void;
+	/**
+	 * change event, `kind` is "add" when the file appeared, `isDirectory` is true when a directory appeared
+	 */
+	change: (
+		mtime: number,
+		type: EventType,
+		initial: boolean,
+		kind: FileChangeKind,
+		isDirectory?: boolean,
+	) => void;
+	/**
+	 * remove event, `isFile` is true when a file was removed and false for a directory
+	 */
+	remove: (type: EventType, isFile?: boolean) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
 };
 type DirectoryWatcherEvents = {
-    /**
-     * initial missing event
-     */
-    "initial-missing": (type: EventType) => void;
-    /**
-     * change event, `kind` tells an added, changed or removed file or directory
-     */
-    change: ((file: string, mtime: number | null, type: EventType, initial: boolean, kind: ChangeKind) => void);
-    /**
-     * remove event
-     */
-    remove: (type: EventType) => void;
-    /**
-     * closed event
-     */
-    closed: () => void;
+	/**
+	 * initial missing event
+	 */
+	"initial-missing": (type: EventType) => void;
+	/**
+	 * change event, `kind` tells an added, changed or removed file or directory
+	 */
+	change: (
+		file: string,
+		mtime: number | null,
+		type: EventType,
+		initial: boolean,
+		kind: ChangeKind,
+	) => void;
+	/**
+	 * remove event
+	 */
+	remove: (type: EventType) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
 };
 type ErrorOwner = {
-    /**
-     * takes an error, true when a listener took it
-     */
-    onError: (err: unknown, seen: Set<unknown>, last: number) => boolean;
+	/**
+	 * takes an error, true when a listener took it
+	 */
+	onError: (err: unknown, seen: Set<unknown>, last: number) => boolean;
 };
 type InitialScanRemoved = Set<string>;
 type SymlinkScope = {
-    /**
-     * the link that follows each real path
-     */
-    owners: Map<string, string>;
-    /**
-     * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
-     */
-    waiting: Map<string, Map<string, DirectoryWatcher>>;
+	/**
+	 * the link that follows each real path
+	 */
+	owners: Map<string, string>;
+	/**
+	 * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+	 */
+	waiting: Map<string, Map<string, DirectoryWatcher>>;
 };
 type WatchpackEvents = {
-    /**
-     * change event
-     */
-    change: (target: string, mtime: string, type: EventType, initial: boolean) => void;
-    /**
-     * closed event
-     */
-    closed: () => void;
+	/**
+	 * change event
+	 */
+	change: (
+		target: string,
+		mtime: string,
+		type: EventType,
+		initial: boolean,
+	) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
 };
 type DirectoryWatcherOptions = {
-    /**
-     * true when need to resolve symlinks and watch symlink and real file, otherwise false
-     */
-    followSymlinks?: boolean | undefined;
-    /**
-     * ignore some files from watching (glob pattern or regexp)
-     */
-    ignored?: IgnoredFunction | undefined;
-    /**
-     * true when need to enable polling mode for watching, otherwise false
-     */
-    poll?: (number | boolean) | undefined;
-    /**
-     * false to report errors for entries that cannot be read for lack of permission
-     */
-    ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * true when need to resolve symlinks and watch symlink and real file, otherwise false
+	 */
+	followSymlinks?: boolean | undefined;
+	/**
+	 * ignore some files from watching (glob pattern or regexp)
+	 */
+	ignored?: IgnoredFunction | undefined;
+	/**
+	 * true when need to enable polling mode for watching, otherwise false
+	 */
+	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
 };
