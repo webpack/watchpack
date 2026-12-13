@@ -174,6 +174,95 @@ describe("depth", () => {
 		wp.close();
 	});
 
+	/**
+	 * @param {InstanceType<typeof Watchpack>} wp watchpack
+	 * @param {number} ms how long to wait
+	 * @returns {Promise<Set<string> | "timeout">} the changes of the next aggregated event
+	 */
+	const nextAggregated = (wp, ms) =>
+		new Promise((resolve) => {
+			const timer = setTimeout(() => resolve("timeout"), ms);
+			wp.once("aggregated", (changes) => {
+				clearTimeout(timer);
+				resolve(changes);
+			});
+		});
+
+	it("watches the targets of file symlinks of a directory watched with depth 0", async () => {
+		testHelper.dir("dir");
+		testHelper.dir("out");
+		testHelper.file(path.join("out", "target"));
+		try {
+			testHelper.symlinkFile(
+				path.join("dir", "link"),
+				path.join(fixtures, "out", "target"),
+			);
+		} catch (_err) {
+			// no symlinks here (Windows without the privilege)
+			return;
+		}
+		const dir = path.join(fixtures, "dir");
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			depth: 0,
+			followSymlinks: true,
+		});
+		const isReady = ready(wp);
+		wp.watch({ directories: [dir] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 200);
+		});
+		const changed = changeOf(wp, path.join("dir", "link"));
+		const aggregated = nextAggregated(wp, 5000);
+		testHelper.file(path.join("out", "target"));
+		await changed;
+		expect(await aggregated).toEqual(new Set([dir]));
+		wp.close();
+	});
+
+	it("lets another link follow a symlinked directory once its link is no longer watched deep enough", async () => {
+		testHelper.dir("root");
+		testHelper.dir(path.join("root", "A"));
+		testHelper.dir(path.join("root", "B"));
+		testHelper.dir("target");
+		try {
+			testHelper.symlinkDir(
+				path.join("root", "A", "link"),
+				path.join(fixtures, "target"),
+			);
+			testHelper.symlinkDir(
+				path.join("root", "B", "link"),
+				path.join(fixtures, "target"),
+			);
+		} catch (_err) {
+			// no symlinks here (Windows without the privilege)
+			return;
+		}
+		const root = path.join(fixtures, "root");
+		const a = path.join(root, "A");
+		const b = path.join(root, "B");
+		const wp = new Watchpack({
+			aggregateTimeout: 50,
+			depth: 1,
+			followSymlinks: true,
+		});
+		let isReady = ready(wp);
+		// A follows its link, B (a level below root) does not
+		wp.watch({ directories: [root, a] });
+		await isReady;
+		isReady = ready(wp);
+		wp.watch({ directories: [root, b] });
+		await isReady;
+		await new Promise((resolve) => {
+			setTimeout(resolve, 500);
+		});
+		const aggregated = nextAggregated(wp, 5000);
+		testHelper.file(path.join("target", "f"));
+		expect(await aggregated).toEqual(new Set([b]));
+		wp.close();
+	});
+
 	it("reports only the entries of a watched directory with depth 0", async () => {
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
