@@ -321,6 +321,19 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	add(arg1: WatchMethodOptions): this;
 	/**
+	 * A watcher that is kept reports the paths added to it from now on. The
+	 * change since the start time that a new watcher would report on attach
+	 * is reported for them, and not again for the paths it reported before.
+	 * @param {WatchpackFileWatcher | WatchpackDirectoryWatcher} w watcher
+	 * @param {string[]} before paths it reported before
+	 * @param {number | undefined} startTime start time
+	 */
+	_catchUp(
+		w: WatchpackFileWatcher | WatchpackDirectoryWatcher,
+		before: string[],
+		startTime: number | undefined,
+	): void;
+	/**
 	 * @overload
 	 * @param {string | Iterable<string>} arg1 paths to stop watching
 	 * @returns {this}

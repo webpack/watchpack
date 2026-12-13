@@ -268,6 +268,77 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.close();
 	});
 
+	it("add reads a generator of files once", async () => {
+		testHelper.file("a");
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const isReady = ready(wp);
+		wp.watch({ missing: [abs("a")] });
+		await isReady;
+		/**
+		 * @returns {Generator<string>} the files
+		 */
+		function* files() {
+			yield abs("a");
+		}
+		wp.add({ files: files() });
+		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
+		wp.close();
+	});
+
+	it("getWatched keeps a path given as a file and as a directory", async () => {
+		testHelper.dir("dir");
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("dir")], directories: [abs("dir")] });
+		await isReady;
+		expect(watched(wp)).toEqual({
+			files: ["dir"],
+			directories: ["dir"],
+			missing: [],
+		});
+		const fileWatcher = wp.fileWatchers.get(abs("dir"));
+		wp.watch(wp.getWatched());
+		expect(wp.fileWatchers.get(abs("dir"))).toBe(fileWatcher);
+		wp.close();
+	});
+
+	it("getWatched leaves out the followed symlink of a directory", async () => {
+		testHelper.dir("dir");
+		testHelper.symlinkDir("link", "dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const isReady = ready(wp);
+		wp.watch({ directories: [abs("link")] });
+		await isReady;
+		expect(watched(wp)).toEqual({
+			files: [],
+			directories: ["link"],
+			missing: [],
+		});
+		wp.close();
+	});
+
+	it("add reports a change since the start time to a symlink added to a watched file", async () => {
+		testHelper.file("a");
+		testHelper.symlinkFile("link", "a");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const changes = recordChanges(wp);
+		const startTime = Date.now();
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("a")], startTime });
+		await isReady;
+		testHelper.file("a");
+		await waitFor(() => changes.includes("a"));
+		await tick(500);
+		changes.length = 0;
+		wp.add({ files: [abs("link")], startTime });
+		await waitFor(() => changes.includes("link"));
+		await tick(500);
+		// not again for the path that reported it already
+		expect(changes).toEqual(["link"]);
+		wp.close();
+	});
+
 	it("takes and returns paths relative to cwd", async () => {
 		testHelper.dir("dir");
 		testHelper.file("a");
