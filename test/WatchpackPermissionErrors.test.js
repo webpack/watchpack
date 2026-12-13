@@ -500,6 +500,27 @@ describe("ignorePermissionErrors", () => {
 			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
 		});
 
+		it("reports the error of a file to a watchpack that watches it later in another casing", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "A"));
+			const dir = path.join(fixtures, "dir");
+			const file = path.join(dir, "A");
+			denyAccess("lstat", file);
+			const first = await watchpack(options);
+			const firstErrors = recordErrors(first);
+			let isReady = ready(first);
+			first.watch({ directories: [dir] });
+			await isReady;
+			expect(firstErrors.map((err) => err.path)).toEqual([file]);
+			const late = await watchpack(options);
+			const errors = recordErrors(late);
+			isReady = ready(late);
+			late.watch({ files: [path.join(dir, "a")] });
+			await isReady;
+			await settle();
+			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+		});
+
 		it("does not report an error again to the watchpack that got it", async () => {
 			const { file, dir, first, firstErrors } = await scanFirst();
 			const isReady = ready(first);
