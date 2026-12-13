@@ -1,0 +1,288 @@
+"use strict";
+
+const path = require("path");
+const Watchpack = require("../lib");
+const TestHelper = require("./helpers/TestHelper");
+
+const fixtures = path.join(__dirname, "fixtures");
+const testHelper = new TestHelper(fixtures);
+
+// eslint-disable-next-line jest/no-confusing-set-timeout
+jest.setTimeout(20000);
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {Promise<void>} resolves on the next "ready" event
+ */
+const ready = (wp) =>
+	new Promise((resolve) => {
+		wp.once("ready", () => resolve(undefined));
+	});
+
+/**
+ * @param {number} ms delay
+ * @returns {Promise<void>} resolves after the delay
+ */
+const tick = (ms) =>
+	new Promise((resolve) => {
+		testHelper.tick(ms, resolve);
+	});
+
+/**
+ * Waits until the check passes, at most for the timeout
+ * @param {() => boolean} check check
+ * @param {number=} timeout timeout in ms
+ * @returns {Promise<void>} resolves once the check passes or the time is up
+ */
+const waitFor = async (check, timeout = 10000) => {
+	const end = Date.now() + timeout;
+	while (!check() && Date.now() < end) await tick(20);
+};
+
+/**
+ * @param {string} name name in the fixtures
+ * @returns {string} absolute path
+ */
+const abs = (name) => path.join(fixtures, name);
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {string[]} files reported by "change", relative to the fixtures
+ */
+const recordChanges = (wp) => {
+	/** @type {string[]} */
+	const changes = [];
+	wp.on("change", (file) => {
+		changes.push(path.relative(fixtures, file));
+	});
+	return changes;
+};
+
+/**
+ * @param {InstanceType<typeof Watchpack>} wp watchpack
+ * @returns {{ files: string[], directories: string[], missing: string[] }} the watched paths, sorted, relative to the fixtures
+ */
+const watched = (wp) => {
+	const { files, directories, missing } = wp.getWatched();
+	/**
+	 * @param {string[]} paths paths
+	 * @returns {string[]} sorted relative paths
+	 */
+	const rel = (paths) =>
+		paths.map((item) => path.relative(fixtures, item)).sort();
+	return {
+		files: rel(files),
+		directories: rel(directories),
+		missing: rel(missing),
+	};
+};
+
+describe("Watchpack add, remove and getWatched", () => {
+	beforeEach((done) => {
+		testHelper.before(done);
+	});
+
+	afterEach((done) => {
+		testHelper.after(done);
+	});
+
+	it("getWatched returns what watch() watches, which watch() takes back unchanged", async () => {
+		testHelper.dir("dir");
+		testHelper.file("a");
+		const wp = new Watchpack({ aggregateTimeout: 50, ignored: "**/ignored" });
+		const isReady = ready(wp);
+		wp.watch({
+			files: [abs("a")],
+			directories: [abs("dir")],
+			missing: [abs("later"), abs("ignored")],
+		});
+		await isReady;
+		expect(watched(wp)).toEqual({
+			files: ["a"],
+			directories: ["dir"],
+			missing: ["later"],
+		});
+		const fileWatcher = wp.fileWatchers.get(abs("a"));
+		const directoryWatcher = wp.directoryWatchers.get(abs("dir"));
+		wp.watch(wp.getWatched());
+		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
+		expect(wp.directoryWatchers.get(abs("dir"))).toBe(directoryWatcher);
+		expect(watched(wp)).toEqual({
+			files: ["a"],
+			directories: ["dir"],
+			missing: ["later"],
+		});
+		wp.close();
+	});
+
+	it("add watches more paths and keeps the others", async () => {
+		testHelper.dir("dir");
+		testHelper.file("a");
+		testHelper.file("b");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		let isReady = ready(wp);
+		wp.watch({ files: [abs("a")] });
+		await isReady;
+		const fileWatcher = wp.fileWatchers.get(abs("a"));
+		isReady = ready(wp);
+		// each plain path is watched as what it is
+		expect(wp.add([abs("b"), abs("dir"), abs("later")])).toBe(wp);
+		await isReady;
+		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
+		expect(watched(wp)).toEqual({
+			files: ["a", "b"],
+			directories: ["dir"],
+			missing: ["later"],
+		});
+		testHelper.file("b");
+		testHelper.file(path.join("dir", "c"));
+		testHelper.file("later");
+		testHelper.file("a");
+		await waitFor(() => changes.length >= 4);
+		expect([...new Set(changes)].sort()).toEqual(
+			["a", "b", path.join("dir", "c"), "later"].sort(),
+		);
+		wp.close();
+	});
+
+	it("add leaves a path watched already as it is", async () => {
+		testHelper.file("a");
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("a")] });
+		await isReady;
+		const fileWatcher = wp.fileWatchers.get(abs("a"));
+		wp.add({ files: [abs("a")] });
+		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
+		expect(
+			/** @type {NonNullable<typeof fileWatcher>} */ (fileWatcher).files,
+		).toEqual([abs("a")]);
+		wp.close();
+	});
+
+	it("add reports changes since the start time of the last watch()", async () => {
+		testHelper.file("a");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("a")], startTime: Date.now() });
+		await isReady;
+		// changed after that start time, before it was added
+		testHelper.file("b");
+		await tick(1000);
+		wp.add({ files: [abs("b")] });
+		await waitFor(() => changes.includes("b"));
+		expect(changes).toEqual(["b"]);
+		wp.close();
+	});
+
+	it("add takes a start time of its own", async () => {
+		testHelper.file("a");
+		testHelper.file("b");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		let isReady = ready(wp);
+		wp.watch({ files: [abs("a")], startTime: Date.now() });
+		await isReady;
+		isReady = ready(wp);
+		wp.add(abs("b"), { startTime: 0 });
+		await isReady;
+		await waitFor(() => changes.includes("b"));
+		expect(changes).toEqual(["b"]);
+		wp.close();
+	});
+
+	it("add before watch() watches the paths", async () => {
+		testHelper.file("a");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		const isReady = ready(wp);
+		wp.add(abs("a"));
+		await isReady;
+		testHelper.file("a");
+		await waitFor(() => changes.includes("a"));
+		expect(changes).toContain("a");
+		wp.close();
+	});
+
+	it("add moves a missing path to the files once given as a file", async () => {
+		testHelper.file("a");
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const isReady = ready(wp);
+		wp.watch({ missing: [abs("a")] });
+		await isReady;
+		expect(watched(wp).missing).toEqual(["a"]);
+		wp.add({ files: [abs("a")] });
+		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
+		wp.add({ missing: [abs("a")] });
+		expect(watched(wp)).toEqual({ files: [], directories: [], missing: ["a"] });
+		wp.close();
+	});
+
+	it("remove stops watching some paths and keeps the others", async () => {
+		testHelper.dir("dir");
+		testHelper.file("a");
+		testHelper.file("b");
+		await tick(1000);
+		const wp = new Watchpack({ aggregateTimeout: 50 });
+		const changes = recordChanges(wp);
+		const isReady = ready(wp);
+		wp.watch({
+			files: [abs("a"), abs("b")],
+			directories: [abs("dir")],
+			missing: [abs("later")],
+		});
+		await isReady;
+		const fileWatcher = wp.fileWatchers.get(abs("a"));
+		// whatever they are watched as, and a path not watched is left alone
+		expect(wp.remove([abs("b"), abs("dir"), abs("other")])).toBe(wp);
+		wp.remove({ missing: [abs("later")] });
+		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
+		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
+		testHelper.file("b");
+		testHelper.file(path.join("dir", "c"));
+		testHelper.file("later");
+		await tick(500);
+		testHelper.file("a");
+		await waitFor(() => changes.includes("a"));
+		await tick(500);
+		expect(changes).toEqual(["a"]);
+		wp.close();
+	});
+
+	it("remove takes a path out, whatever it is watched as", async () => {
+		testHelper.dir("dir");
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const isReady = ready(wp);
+		wp.watch({ directories: [abs("dir")], files: [abs("dir")] });
+		await isReady;
+		wp.remove({ files: [abs("dir")] });
+		expect(watched(wp).directories).toEqual([]);
+		wp.add({ directories: [abs("dir")] });
+		expect(watched(wp).directories).toEqual(["dir"]);
+		wp.close();
+	});
+
+	it("takes and returns paths relative to cwd", async () => {
+		testHelper.dir("dir");
+		testHelper.file("a");
+		const wp = new Watchpack({ aggregateTimeout: 50, cwd: fixtures });
+		const isReady = ready(wp);
+		wp.watch(["a"]);
+		wp.add(["dir", "later"]);
+		await isReady;
+		expect(wp.getWatched()).toEqual({
+			files: ["a"],
+			directories: ["dir"],
+			missing: ["later"],
+		});
+		wp.remove("dir");
+		expect(wp.getWatched().directories).toEqual([]);
+		wp.close();
+	});
+});
