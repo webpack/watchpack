@@ -12,7 +12,10 @@ const testHelper = new TestHelper(fixtures);
 // eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
-const POLLING = Boolean(process.env.WATCHPACK_POLLING);
+// CI sets "false" for native watching, as the library reads it
+const POLLING =
+	Boolean(process.env.WATCHPACK_POLLING) &&
+	process.env.WATCHPACK_POLLING !== "false";
 
 // `fs.watch` handles can only stop keeping the process running from Node.js 14.3
 const canUnref = (() => {
