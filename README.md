@@ -79,20 +79,20 @@ const wp = new Watchpack({
 });
 ```
 
-| Option                                              | Type                                                                | Default     | Description                                                             |
-| --------------------------------------------------- | ------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- |
-| [`aggregateTimeout`](#aggregatetimeout)             | `number`                                                            | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
-| [`poll`](#poll)                                     | `boolean \| number`                                                 | `undefined` | Use polling instead of native file system events.                       |
-| [`followSymlinks`](#followsymlinks)                 | `boolean`                                                           | `false`     | Follow symlinks and watch both the link and its target.                 |
-| [`ignored`](#ignored)                               | `string \| RegExp \| (string \| RegExp)[] \| (path) => boolean`     | `undefined` | Files and directories not to watch.                                     |
-| [`ignoreInitial`](#ignoreinitial)                   | `boolean`                                                           | `true`      | Set `false` to report what exists when watching starts as added.        |
-| [`alwaysStat`](#alwaysstat)                         | `boolean`                                                           | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
-| [`atomic`](#atomic)                                 | `boolean \| number`                                                 | `false`     | Report a file removed and written again soon after as one change.       |
-| [`cwd`](#cwd)                                       | `string`                                                            | `undefined` | Directory that relative paths are resolved in and reported relative to. |
-| [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                           | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
-| [`depth`](#depth)                                   | `number`                                                            | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
-| [`persistent`](#persistent)                         | `boolean`                                                           | `true`      | Keep the process running while watching.                                |
-| [`awaitWriteFinish`](#awaitwritefinish)             | `boolean \| { stabilityThreshold?: number, pollInterval?: number }` | `false`     | Report an added or changed file once it stops being written.            |
+| Option                                              | Type                                                                                 | Default     | Description                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------- | ----------------------------------------------------------------------- |
+| [`aggregateTimeout`](#aggregatetimeout)             | `number`                                                                             | `200`       | Delay in ms after the last change before the `aggregated` event fires.  |
+| [`poll`](#poll)                                     | `boolean \| number`                                                                  | `undefined` | Use polling instead of native file system events.                       |
+| [`followSymlinks`](#followsymlinks)                 | `boolean`                                                                            | `false`     | Follow symlinks and watch both the link and its target.                 |
+| [`ignored`](#ignored)                               | `string \| RegExp \| (string \| RegExp \| (path) => boolean)[] \| (path) => boolean` | `undefined` | Files and directories not to watch.                                     |
+| [`ignoreInitial`](#ignoreinitial)                   | `boolean`                                                                            | `true`      | Set `false` to report what exists when watching starts as added.        |
+| [`alwaysStat`](#alwaysstat)                         | `boolean`                                                                            | `false`     | Pass the `fs.Stats` of the changed path to `change` listeners.          |
+| [`atomic`](#atomic)                                 | `boolean \| number`                                                                  | `false`     | Report a file removed and written again soon after as one change.       |
+| [`cwd`](#cwd)                                       | `string`                                                                             | `undefined` | Directory that relative paths are resolved in and reported relative to. |
+| [`ignorePermissionErrors`](#ignorepermissionerrors) | `boolean`                                                                            | `undefined` | `false` reports entries that cannot be read for lack of permission.     |
+| [`depth`](#depth)                                   | `number`                                                                             | `undefined` | How many levels of subdirectories of a watched directory are reported.  |
+| [`persistent`](#persistent)                         | `boolean`                                                                            | `true`      | Keep the process running while watching.                                |
+| [`awaitWriteFinish`](#awaitwritefinish)             | `boolean \| { stabilityThreshold?: number, pollInterval?: number }`                  | `false`     | Report an added or changed file once it stops being written.            |
 
 ### `aggregateTimeout`
 
@@ -143,7 +143,7 @@ Paths that are not watched. A glob also matches everything inside a matching dir
 
 - A string is a glob pattern (`**`, `*`, `?`, `{a,b}` and `[...]` are supported).
 - A `RegExp` is tested against the path.
-- An array may mix globs and regular expressions.
+- An array may mix globs, regular expressions and functions; a path any of them matches is ignored.
 - A function receives the path and returns `true` to ignore it.
 
 For globs and regular expressions, path separators are normalized to `/` first, also on Windows. A function receives the path as it is.
@@ -160,6 +160,11 @@ new Watchpack({ ignored: /\.(log|tmp)$/ });
 
 // globs and regular expressions together
 new Watchpack({ ignored: ["**/dist", /\.swp$/] });
+
+// globs, regular expressions and functions together
+new Watchpack({
+	ignored: ["**/dist", /\.swp$/, (filePath) => filePath.endsWith(".lock")],
+});
 
 // a function
 new Watchpack({
