@@ -317,6 +317,28 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.close();
 	});
 
+	it("getWatched keeps a path two directory watchers report after its symlink is retargeted", async () => {
+		testHelper.dir("a");
+		testHelper.dir("b");
+		testHelper.symlinkDir("link", "a");
+		const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+		const isReady = ready(wp);
+		wp.watch({ files: [abs("link")], directories: [abs("link")] });
+		await isReady;
+		testHelper.remove("link");
+		testHelper.symlinkDir("link", "b");
+		// the watchers of the old target stay: add() keeps what is watched
+		wp.add({ directories: [abs("link")] });
+		expect(wp.directoryWatchers.has(abs("a"))).toBe(true);
+		expect(wp.directoryWatchers.has(abs("b"))).toBe(true);
+		expect(watched(wp)).toEqual({
+			files: ["link"],
+			directories: ["link"],
+			missing: [],
+		});
+		wp.close();
+	});
+
 	it("add reports a change since the start time to a symlink added to a watched file", async () => {
 		testHelper.file("a");
 		testHelper.symlinkFile("link", "a");
