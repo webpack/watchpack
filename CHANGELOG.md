@@ -1,5 +1,11 @@
 # watchpack
 
+## 2.8.0
+
+### Minor Changes
+
+- An `ignored` array may also hold functions, next to globs and regular expressions: a path any of them matches is ignored. (by [@alexander-akait](https://github.com/alexander-akait) in [#414](https://github.com/webpack/watchpack/pull/414))
+
 ## 2.7.0
 
 ### Minor Changes
