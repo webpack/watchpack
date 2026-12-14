@@ -336,6 +336,105 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it("should not watch ignored files in a directory (mixed glob, regexp and function)", (done) => {
+		/** @type {string[]} */
+		const tested = [];
+		const w = new WatchpackTest({
+			aggregateTimeout: 300,
+			ignored: [
+				"**/.cache",
+				/generated$/,
+				(item) => {
+					tested.push(item);
+					return path.basename(item) === "skipped";
+				},
+			],
+		});
+		/** @type {string[]} */
+		const changed = [];
+		w.on("change", (file) => {
+			changed.push(file);
+		});
+		w.on("aggregated", (changes) => {
+			expect(changed).toEqual([path.join(fixtures, "dir", "watched")]);
+			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
+			// a function gets the path as it is, separators too
+			expect(tested).toContain(path.join(fixtures, "dir", "skipped"));
+			w.close();
+			done();
+		});
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", ".cache"));
+		testHelper.tick(200, () => {
+			w.watch([], [path.join(fixtures, "dir")]);
+			testHelper.tick(200, () => {
+				testHelper.file(path.join("dir", ".cache", "a"));
+				testHelper.file(path.join("dir", "generated"));
+				testHelper.file(path.join("dir", "skipped"));
+				testHelper.tick(200, () => {
+					testHelper.file(path.join("dir", "watched"));
+				});
+			});
+		});
+	});
+
+	it("should not watch files any function of an ignored array ignores", (done) => {
+		const w = new WatchpackTest({
+			aggregateTimeout: 300,
+			ignored: [
+				(item) => path.basename(item) === "a",
+				(item) => path.basename(item) === "b",
+			],
+		});
+		/** @type {string[]} */
+		const changed = [];
+		w.on("change", (file) => {
+			changed.push(file);
+		});
+		w.on("aggregated", () => {
+			expect(changed).toEqual([path.join(fixtures, "dir", "c")]);
+			w.close();
+			done();
+		});
+		testHelper.dir("dir");
+		testHelper.tick(200, () => {
+			w.watch([], [path.join(fixtures, "dir")]);
+			testHelper.tick(200, () => {
+				testHelper.file(path.join("dir", "a"));
+				testHelper.file(path.join("dir", "b"));
+				testHelper.tick(200, () => {
+					testHelper.file(path.join("dir", "c"));
+				});
+			});
+		});
+	});
+
+	it("should not watch a file the only function of an ignored array ignores", (done) => {
+		const ignore = (/** @type {string} */ item) => path.basename(item) === "a";
+		const w = new WatchpackTest({ aggregateTimeout: 300, ignored: [ignore] });
+		expect(w.watcherOptions.ignored).toBe(ignore);
+		/** @type {string[]} */
+		const changed = [];
+		w.on("change", (file) => {
+			changed.push(file);
+		});
+		w.on("aggregated", () => {
+			expect(changed).toEqual([path.join(fixtures, "dir", "b")]);
+			w.close();
+			done();
+		});
+		testHelper.dir("dir");
+		testHelper.tick(200, () => {
+			w.watch([], [path.join(fixtures, "dir")]);
+			testHelper.tick(200, () => {
+				testHelper.file(path.join("dir", "a"));
+				testHelper.tick(200, () => {
+					testHelper.file(path.join("dir", "b"));
+				});
+			});
+		});
+	});
+
 	it("should watch a file when ignore is empty array", (done) => {
 		const w = new WatchpackTest({
 			aggregateTimeout: 1000,
