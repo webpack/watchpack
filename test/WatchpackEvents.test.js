@@ -573,58 +573,101 @@ describe("Watchpack events", () => {
 	});
 
 	if (symlinksSupported) {
-		it("invalidates a directory when an outside symlink target is deleted and recreated", async () => {
-			testHelper.dir("ctx");
-			testHelper.dir("out");
-			testHelper.file(path.join("out", "file.js"));
-			const dir = path.join(fixtures, "ctx");
-			const target = path.join(fixtures, "out", "file.js");
-			const link = path.join(dir, "link.js");
-			testHelper.symlinkFile(path.join("ctx", "link.js"), target);
-			const wp = new Watchpack({ followSymlinks: true, aggregateTimeout: 50 });
-			/** @type {string[]} */
-			const changed = [];
-			/** @type {string[]} */
-			const removed = [];
-			/** @type {[Set<string>, Set<string>][]} */
-			const aggregated = [];
-			wp.on("change", (file) => changed.push(file));
-			wp.on("remove", (file) => removed.push(file));
-			wp.on("aggregated", (changes, removals) =>
-				aggregated.push([changes, removals]),
-			);
-			try {
-				wp.watch({ directories: [dir] });
-				await ready(wp);
-				// Directory readiness does not wait for file-target watchers.
-				const targetDirectory = /** @type {DirectoryWatcher} */ (
-					wp.watcherManager.directoryWatchers.get(path.dirname(target))
-				);
-				await new Promise((resolve) => {
-					targetDirectory.whenReady(() => resolve(undefined));
-				});
-				await tick(100);
-				changed.length = 0;
-				aggregated.length = 0;
-				fs.unlinkSync(target);
-				await waitFor(() => aggregated.length > 0);
-				expect(changed).toContain(link);
-				expect(removed).toEqual([]);
-				expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
-				expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
-				expect(wp.getTimeInfoEntries().get(link)).toBeTruthy();
-
-				changed.length = 0;
-				aggregated.length = 0;
+		it.each(["default", "awaitWriteFinish", "ignored"])(
+			"handles outside symlink target deletion and recreation (%s)",
+			async (mode) => {
+				testHelper.dir("ctx");
+				testHelper.dir("out");
 				testHelper.file(path.join("out", "file.js"));
-				await waitFor(() => aggregated.length > 0);
-				expect(changed).toContain(link);
-				expect(removed).toEqual([]);
-				expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
-			} finally {
-				wp.close();
-			}
-		});
+				const dir = path.join(fixtures, "ctx");
+				const target = path.join(fixtures, "out", "file.js");
+				const link = path.join(dir, "link.js");
+				testHelper.symlinkFile(path.join("ctx", "link.js"), target);
+				let ignoreLink = false;
+				const wp = new Watchpack({
+					followSymlinks: true,
+					aggregateTimeout: 50,
+					awaitWriteFinish: mode === "awaitWriteFinish" && {
+						stabilityThreshold: 100,
+						pollInterval: 20,
+					},
+					ignored: (file) => ignoreLink && file === link,
+				});
+				/** @type {string[]} */
+				const changed = [];
+				/** @type {string[]} */
+				const removed = [];
+				/** @type {[Set<string>, Set<string>][]} */
+				const aggregated = [];
+				wp.on("change", (file) => changed.push(file));
+				wp.on("remove", (file) => removed.push(file));
+				wp.on("aggregated", (changes, removals) =>
+					aggregated.push([changes, removals]),
+				);
+				try {
+					wp.watch({ directories: [dir] });
+					await ready(wp);
+					// Directory readiness does not wait for file-target watchers.
+					const targetDirectory = /** @type {DirectoryWatcher} */ (
+						wp.watcherManager.directoryWatchers.get(path.dirname(target))
+					);
+					await new Promise((resolve) => {
+						targetDirectory.whenReady(() => resolve(undefined));
+					});
+					await tick(300);
+					changed.length = 0;
+					aggregated.length = 0;
+					if (mode === "awaitWriteFinish") {
+						testHelper.file(path.join("out", "file.js"));
+						await waitFor(() =>
+							Boolean(wp._pendingWrites && wp._pendingWrites.size > 0),
+						);
+						expect(wp._pendingWrites && wp._pendingWrites.size).toBeGreaterThan(
+							0,
+						);
+					}
+					const before = wp.getTimeInfoEntries().get(link);
+					const beforeSnapshot = { ...before };
+					ignoreLink = mode === "ignored";
+					fs.unlinkSync(target);
+					if (ignoreLink) {
+						await waitFor(() => !targetDirectory.files.has(target));
+						testHelper.file(path.join("out", "file.js"));
+						await waitFor(() => targetDirectory.files.has(target));
+						await tick(150);
+						expect(changed).toEqual([]);
+						expect(aggregated).toEqual([]);
+						expect(before).toEqual(beforeSnapshot);
+						return;
+					}
+					await waitFor(() => aggregated.length > 0);
+					expect(changed).toContain(link);
+					expect(removed).toEqual([]);
+					expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+					if (mode === "awaitWriteFinish") {
+						expect(wp._pendingWrites && wp._pendingWrites.size).toBe(0);
+					}
+					expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+					const missing = wp.getTimeInfoEntries().get(link);
+					const missingSnapshot = { ...missing };
+					expect(missing).toBeTruthy();
+					expect(missing).not.toBe(before);
+					expect(before).toEqual(beforeSnapshot);
+
+					changed.length = 0;
+					aggregated.length = 0;
+					testHelper.file(path.join("out", "file.js"));
+					await waitFor(() => aggregated.length > 0);
+					expect(changed).toContain(link);
+					expect(removed).toEqual([]);
+					expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+					expect(missing).toEqual(missingSnapshot);
+					expect(wp.getTimeInfoEntries().get(link)).not.toBe(missing);
+				} finally {
+					wp.close();
+				}
+			},
+		);
 
 		it("waits for the symlinks a reused directory watcher starts to follow", async () => {
 			testHelper.dir("p");
