@@ -64,6 +64,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	directorySafeTimes: Map<string, number>;
 	/** @type {Map<string, Watcher<FileWatcherEvents>>} */
 	_symlinkTargetWatchers: Map<string, Watcher<FileWatcherEvents>>;
+	/** @type {Set<string> | undefined} */
+	_missingSymlinkTargets: Set<string> | undefined;
 	lastWatchEvent: number;
 	lastRemoval: number;
 	initialScan: boolean;
@@ -291,6 +293,21 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {string | null} realPath real path of its target, null when there is none to watch
 	 */
 	updateSymlinkTarget(itemPath: string, realPath: string | null): void;
+	/**
+	 * Invalidates a symlink whose target disappeared or reappeared. The link
+	 * remains present, with its timestamp preserved on removal for later polls.
+	 * @param {string} itemPath path of the symlink
+	 * @param {EventType} type event type
+	 * @param {boolean} missing true when the target disappeared, false when it reappeared
+	 * @param {number=} mtime timestamp to record when it reappeared
+	 * @returns {boolean} true when the transition was reported
+	 */
+	onSymlinkTargetChange(
+		itemPath: string,
+		type: EventType,
+		missing: boolean,
+		mtime?: number | undefined,
+	): boolean;
 	/**
 	 * Resolves a symlink for nested watching with followSymlinks.
 	 * @param {string} itemPath path of the symlink
@@ -596,6 +613,7 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	 * @type {Set<string> | undefined}
 	 */
 	knownOnAttach: Set<string> | undefined;
+	initialMissingOnAttach: boolean;
 	seq: number;
 	depth: number;
 	/**

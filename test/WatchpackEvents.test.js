@@ -428,6 +428,128 @@ describe("Watchpack events", () => {
 		wp.close();
 	});
 
+	it.each(["file", "directory"])(
+		"does not report a %s recreated before the initial scan finishes as missing",
+		async (kind) => {
+			testHelper.file("a");
+			const file = path.join(fixtures, "a");
+			const wp = new Watchpack({ poll: true });
+			/** @type {string[]} */
+			const removed = [];
+			/** @type {string[]} */
+			const changed = [];
+			wp.on("remove", (target) => removed.push(target));
+			wp.on("change", (target) => changed.push(target));
+			const { lstatSync } = gracefulFs;
+			const statSpy = jest
+				.spyOn(gracefulFs, "lstatSync")
+				.mockImplementation((target, ...args) => {
+					if (target === file) fs.unlinkSync(file);
+					return lstatSync(target, ...args);
+				});
+			const { setMissing } = DirectoryWatcher.prototype;
+			const missingSpy = jest
+				.spyOn(DirectoryWatcher.prototype, "setMissing")
+				.mockImplementation(
+					/**
+					 * @param {string} target target path
+					 * @param {boolean} initial initial scan
+					 * @param {import("../lib").EventType} type event type
+					 * @this {DirectoryWatcher}
+					 */ function missingDuringScan(target, initial, type) {
+						setMissing.call(this, target, initial, type);
+						if (target !== file || !initial) return;
+						// An event can cache the recreated path while other entries
+						// in the initial scan are still waiting for their stats.
+						if (kind === "directory") fs.mkdirSync(file);
+						else testHelper.file("a");
+						this.applyStats(
+							file,
+							lstatSync(file),
+							false,
+							false,
+							"rename",
+							() => {},
+						);
+					},
+				);
+			try {
+				wp.watch({ files: [file], startTime: 0 });
+				await ready(wp);
+				expect(changed).toContain(file);
+				expect(removed).toEqual([]);
+			} finally {
+				missingSpy.mockRestore();
+				statSpy.mockRestore();
+				wp.close();
+			}
+		},
+	);
+
+	it.each(["missing", "file", "directory"])(
+		"handles a %s path when a watcher attaches after ENOENT during the initial scan",
+		async (kind) => {
+			testHelper.file("a");
+			const file = path.join(fixtures, "a");
+			const other = path.join(fixtures, "b");
+			const wp = new Watchpack({ poll: true });
+			/** @type {string[]} */
+			const removed = [];
+			wp.on("remove", (target) => removed.push(target));
+			const { lstatSync } = gracefulFs;
+			const statSpy = jest
+				.spyOn(gracefulFs, "lstatSync")
+				.mockImplementation((target, ...args) => {
+					if (target === file) fs.unlinkSync(file);
+					return lstatSync(target, ...args);
+				});
+			const { setMissing } = DirectoryWatcher.prototype;
+			const missingSpy = jest
+				.spyOn(DirectoryWatcher.prototype, "setMissing")
+				.mockImplementation(
+					/**
+					 * @param {string} target target path
+					 * @param {boolean} initial initial scan
+					 * @param {import("../lib").EventType} type event type
+					 * @this {DirectoryWatcher}
+					 */ function missingDuringScan(target, initial, type) {
+						setMissing.call(this, target, initial, type);
+						if (target === file && initial) {
+							wp.watch({ files: [file, other], startTime: 0 });
+							if (kind !== "missing") {
+								// Recreated before the queued attach notification runs.
+								if (kind === "directory") fs.mkdirSync(file);
+								else testHelper.file("a");
+								this.applyStats(
+									file,
+									lstatSync(file),
+									false,
+									false,
+									"rename",
+									() => {},
+								);
+							}
+						}
+					},
+				);
+			try {
+				wp.watch({ files: [other], startTime: 0 });
+				await ready(wp);
+				// Also wait for removals queued by the attach path.
+				await new Promise((resolve) => {
+					process.nextTick(resolve);
+				});
+				expect(removed.filter((target) => target === file)).toEqual(
+					kind === "missing" ? [file] : [],
+				);
+			} finally {
+				missingSpy.mockRestore();
+				statSpy.mockRestore();
+				wp.close();
+			}
+		},
+	);
+
 	it("does not emit ready when closed or paused first", async () => {
 		testHelper.dir("dir");
 		await tick(200);
@@ -451,6 +573,59 @@ describe("Watchpack events", () => {
 	});
 
 	if (symlinksSupported) {
+		it("invalidates a directory when an outside symlink target is deleted and recreated", async () => {
+			testHelper.dir("ctx");
+			testHelper.dir("out");
+			testHelper.file(path.join("out", "file.js"));
+			const dir = path.join(fixtures, "ctx");
+			const target = path.join(fixtures, "out", "file.js");
+			const link = path.join(dir, "link.js");
+			testHelper.symlinkFile(path.join("ctx", "link.js"), target);
+			const wp = new Watchpack({ followSymlinks: true, aggregateTimeout: 50 });
+			/** @type {string[]} */
+			const changed = [];
+			/** @type {string[]} */
+			const removed = [];
+			/** @type {[Set<string>, Set<string>][]} */
+			const aggregated = [];
+			wp.on("change", (file) => changed.push(file));
+			wp.on("remove", (file) => removed.push(file));
+			wp.on("aggregated", (changes, removals) =>
+				aggregated.push([changes, removals]),
+			);
+			try {
+				wp.watch({ directories: [dir] });
+				await ready(wp);
+				// Directory readiness does not wait for file-target watchers.
+				const targetDirectory = /** @type {DirectoryWatcher} */ (
+					wp.watcherManager.directoryWatchers.get(path.dirname(target))
+				);
+				await new Promise((resolve) => {
+					targetDirectory.whenReady(() => resolve(undefined));
+				});
+				await tick(100);
+				changed.length = 0;
+				aggregated.length = 0;
+				fs.unlinkSync(target);
+				await waitFor(() => aggregated.length > 0);
+				expect(changed).toContain(link);
+				expect(removed).toEqual([]);
+				expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+				expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+				expect(wp.getTimeInfoEntries().get(link)).toBeTruthy();
+
+				changed.length = 0;
+				aggregated.length = 0;
+				testHelper.file(path.join("out", "file.js"));
+				await waitFor(() => aggregated.length > 0);
+				expect(changed).toContain(link);
+				expect(removed).toEqual([]);
+				expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+			} finally {
+				wp.close();
+			}
+		});
+
 		it("waits for the symlinks a reused directory watcher starts to follow", async () => {
 			testHelper.dir("p");
 			testHelper.dir("target");
