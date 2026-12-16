@@ -393,6 +393,30 @@ describe("Watchpack events", () => {
 		}
 	});
 
+	it("reports a file removed between readdir and lstat on the initial scan", async () => {
+		testHelper.file("a");
+		const file = path.join(fixtures, "a");
+		const wp = new Watchpack({ poll: true });
+		/** @type {string[]} */
+		const removed = [];
+		wp.on("remove", (target) => removed.push(target));
+		const { lstatSync } = gracefulFs;
+		const spy = jest
+			.spyOn(gracefulFs, "lstatSync")
+			.mockImplementation((target, ...args) => {
+				if (target === file) fs.unlinkSync(file);
+				return lstatSync(target, ...args);
+			});
+		try {
+			wp.watch({ files: [file], startTime: Date.now() });
+			await ready(wp);
+			expect(removed).toEqual([file]);
+		} finally {
+			spy.mockRestore();
+			wp.close();
+		}
+	});
+
 	it("emits ready for missing paths", async () => {
 		const wp = new Watchpack({});
 		wp.watch({
