@@ -1,5 +1,13 @@
 # watchpack
 
+## 2.8.1
+
+### Patch Changes
+
+- Report the removal of a watched file that disappears between `readdir` and `lstat` during the initial scan. (by [@stormslowly](https://github.com/stormslowly) in [#418](https://github.com/webpack/watchpack/pull/418))
+
+- Avoid stale and duplicate initial removal notifications, and invalidate watched directories when a followed symlink's file target is deleted or recreated. (by [@alexander-akait](https://github.com/alexander-akait) in [#419](https://github.com/webpack/watchpack/pull/419))
+
 ## 2.8.0
 
 ### Minor Changes
