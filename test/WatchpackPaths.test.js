@@ -140,4 +140,112 @@ describe("Watchpack paths", () => {
 		expect([...wp.fileWatchers.keys()]).toEqual([abs("file")]);
 		wp.close();
 	});
+
+	describe("with forward slashes", () => {
+		// on Windows both separators name the same path, and the file system reports `\`
+		/**
+		 * @param {string} name name in the fixtures
+		 * @returns {string} absolute path with forward slashes only
+		 */
+		const forward = (name) => abs(name).split(path.sep).join("/");
+		/**
+		 * @param {string} name name in the fixtures
+		 * @returns {string} absolute path with a forward slash before the last segment
+		 */
+		const mixed = (name) => `${path.dirname(abs(name))}/${path.basename(name)}`;
+
+		/**
+		 * @param {InstanceType<typeof Watchpack>} wp watchpack
+		 * @returns {{ changes: Set<string>, removals: Set<string> }} paths reported, as they were reported
+		 */
+		const record = (wp) => {
+			/** @type {Set<string>} */
+			const changes = new Set();
+			/** @type {Set<string>} */
+			const removals = new Set();
+			wp.on("change", (file) => changes.add(file));
+			wp.on("remove", (file) => removals.add(file));
+			return { changes, removals };
+		};
+
+		it("reports a changed file under the path it was given as", async () => {
+			testHelper.dir("dir");
+			testHelper.file(path.join("dir", "a"));
+			testHelper.file(path.join("dir", "b"));
+			await tick(1000);
+			const files = [
+				forward(path.join("dir", "a")),
+				mixed(path.join("dir", "b")),
+				abs(path.join("dir", "b")),
+			];
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			const { changes } = record(wp);
+			wp.watch({ files });
+			await ready(wp);
+			testHelper.file(path.join("dir", "a"));
+			testHelper.file(path.join("dir", "b"));
+			await waitFor(() => changes.size >= new Set(files).size);
+			wp.close();
+			expect([...changes].sort()).toEqual([...new Set(files)].sort());
+		});
+
+		it("reports a removed file once it is removed", async () => {
+			testHelper.file("a");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			const { removals } = record(wp);
+			wp.watch({ files: [forward("a")] });
+			await ready(wp);
+			await tick(500);
+			const before = [...removals];
+			testHelper.unlink("a");
+			await waitFor(() => removals.size > 0);
+			wp.close();
+			expect(before).toEqual([]);
+			expect([...removals]).toEqual([forward("a")]);
+		});
+
+		it("reports a missing file and a missing directory that appear", async () => {
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			const { changes } = record(wp);
+			const missing = [forward("later"), forward("later-dir")];
+			wp.watch({ missing });
+			await ready(wp);
+			testHelper.file("later");
+			testHelper.dir("later-dir");
+			await waitFor(() => changes.size >= 2);
+			wp.close();
+			expect([...changes].sort()).toEqual(missing);
+		});
+
+		it("reports a changed file with followSymlinks", async () => {
+			testHelper.file("a");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+			const { changes } = record(wp);
+			wp.watch({ files: [forward("a")] });
+			await ready(wp);
+			testHelper.file("a");
+			await waitFor(() => changes.size > 0);
+			wp.close();
+			expect([...changes]).toEqual([forward("a")]);
+		});
+
+		it("reports a directory that is created after it was watched", async () => {
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			/** @type {Set<string>} */
+			const aggregated = new Set();
+			wp.on("aggregated", (changes) => {
+				for (const item of changes) aggregated.add(item);
+			});
+			wp.watch({ directories: [forward("later")] });
+			await ready(wp);
+			testHelper.dir("later");
+			await tick(300);
+			testHelper.file(path.join("later", "a"));
+			await waitFor(() => aggregated.has(forward("later")));
+			wp.close();
+			expect([...aggregated]).toContain(forward("later"));
+		});
+	});
 });
