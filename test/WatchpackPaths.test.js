@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
@@ -229,6 +230,67 @@ describe("Watchpack paths", () => {
 			await waitFor(() => changes.size > 0);
 			wp.close();
 			expect([...changes]).toEqual([forward("a")]);
+		});
+
+		it("reports a file changed behind a symlink with followSymlinks", async () => {
+			testHelper.dir("target");
+			testHelper.file(path.join("target", "a"));
+			// a junction needs no permission on Windows, elsewhere the type is ignored
+			fs.symlinkSync(abs("target"), abs("link"), "junction");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50, followSymlinks: true });
+			const { changes, removals } = record(wp);
+			const file = forward(path.join("link", "a"));
+			wp.watch({ files: [file] });
+			await ready(wp);
+			testHelper.file(path.join("target", "a"));
+			await waitFor(() => changes.size > 0);
+			wp.close();
+			expect([...changes]).toEqual([file]);
+			expect([...removals]).toEqual([]);
+		});
+
+		it("gives the time info under the path it was given as", async () => {
+			testHelper.dir("dir");
+			testHelper.file("a");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			wp.watch({
+				files: [forward("a"), forward("dir")],
+				missing: [forward("later")],
+			});
+			await ready(wp);
+			const entries = wp.getTimeInfoEntries();
+			const times = wp.getTimes();
+			wp.close();
+			expect(entries.get(abs("a"))).toHaveProperty("timestamp");
+			expect(entries.get(forward("a"))).toBe(entries.get(abs("a")));
+			expect(entries.get(forward("dir"))).toEqual({});
+			expect(entries.get(forward("later"))).toBeNull();
+			expect(times[forward("a")]).toBeGreaterThan(0);
+			expect(times[forward("a")]).toBe(times[abs("a")]);
+			expect(times[forward("later")]).toBeNull();
+		});
+
+		it("keeps the time info of a directory another instance watches as a file", async () => {
+			testHelper.dir("dir");
+			await tick(1000);
+			// equal options share the directory watchers
+			const options = { aggregateTimeout: 50, depth: 0 };
+			const wp = new Watchpack(options);
+			const other = new Watchpack(options);
+			wp.watch({ directories: [forward("dir"), fixtures] });
+			other.watch({ files: [forward("dir")] });
+			await Promise.all([ready(wp), ready(other)]);
+			/** @type {import("../lib").TimeInfoEntries} */
+			const files = new Map();
+			/** @type {import("../lib").TimeInfoEntries} */
+			const directories = new Map();
+			wp.collectTimeInfoEntries(files, directories);
+			wp.close();
+			other.close();
+			expect(files.get(forward("dir"))).toEqual({});
+			expect(directories.get(forward("dir"))).toHaveProperty("safeTime");
 		});
 
 		it("reports a directory that is created after it was watched", async () => {
