@@ -272,6 +272,28 @@ describe("Watchpack paths", () => {
 			expect(times[forward("later")]).toBeNull();
 		});
 
+		it("updates the time info in maps that are passed in again", async () => {
+			testHelper.file("a");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			const { changes } = record(wp);
+			wp.watch({ files: [forward("a")] });
+			await ready(wp);
+			/** @type {import("../lib").TimeInfoEntries} */
+			const files = new Map();
+			/** @type {import("../lib").TimeInfoEntries} */
+			const directories = new Map();
+			wp.collectTimeInfoEntries(files, directories);
+			const before = files.get(forward("a"));
+			testHelper.file("a");
+			await waitFor(() => changes.size > 0);
+			wp.collectTimeInfoEntries(files, directories);
+			wp.close();
+			expect(before).toHaveProperty("timestamp");
+			expect(files.get(forward("a"))).not.toBe(before);
+			expect(files.get(forward("a"))).toBe(files.get(abs("a")));
+		});
+
 		it("keeps the time info of a directory another instance watches as a file", async () => {
 			testHelper.dir("dir");
 			await tick(1000);
