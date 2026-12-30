@@ -435,6 +435,17 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it("should ignore consistently with a global or sticky regexp", () => {
+		for (const ignored of [/node_modules/g, [/node_modules/y]]) {
+			const w = new WatchpackTest({ ignored });
+			for (let i = 0; i < 4; i++) {
+				expect(w.watcherOptions.ignored("/a/node_modules/b")).toBe(true);
+				expect(w.watcherOptions.ignored("/a/src/b")).toBe(false);
+			}
+			w.close();
+		}
+	});
+
 	it("should watch a file when ignore is empty array", (done) => {
 		const w = new WatchpackTest({
 			aggregateTimeout: 1000,
