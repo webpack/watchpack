@@ -365,8 +365,10 @@ describe("Watchpack paths", () => {
 			/** @type {import("../lib").TimeInfoEntries} */
 			const directories = new Map();
 			wp.collectTimeInfoEntries(files, directories);
+			const entries = wp.getTimeInfoEntries();
 			wp.close();
 			other.close();
+			expect(entries.get(forward("dir"))).toHaveProperty("safeTime");
 			expect(files.get(forward("dir"))).toEqual({});
 			expect(directories.get(forward("dir"))).toHaveProperty("safeTime");
 		});
