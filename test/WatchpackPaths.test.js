@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
+const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
 
 const fixtures = path.join(__dirname, "fixtures");
@@ -292,6 +293,61 @@ describe("Watchpack paths", () => {
 			expect(before).toHaveProperty("timestamp");
 			expect(files.get(forward("a"))).not.toBe(before);
 			expect(files.get(forward("a"))).toBe(files.get(abs("a")));
+		});
+
+		it("updates the time info in maps that are passed in again when a file becomes a directory", async () => {
+			testHelper.file("a");
+			await tick(1000);
+			const wp = new Watchpack({ aggregateTimeout: 50 });
+			wp.watch({ files: [forward("a")] });
+			await ready(wp);
+			/** @type {import("../lib").TimeInfoEntries} */
+			const files = new Map();
+			/** @type {import("../lib").TimeInfoEntries} */
+			const directories = new Map();
+			wp.collectTimeInfoEntries(files, directories);
+			const before = files.get(forward("a"));
+			testHelper.remove("a");
+			testHelper.dir("a");
+			await waitFor(() => {
+				/** @type {import("../lib").TimeInfoEntries} */
+				const fresh = new Map();
+				wp.collectTimeInfoEntries(fresh, new Map());
+				const entry = fresh.get(abs("a"));
+				// a directory has an existence-only entry
+				return Boolean(entry) && Object.keys(entry || {}).length === 0;
+			});
+			wp.collectTimeInfoEntries(files, directories);
+			wp.close();
+			expect(before).toHaveProperty("timestamp");
+			expect(files.get(abs("a"))).toEqual({});
+			expect(files.get(forward("a"))).toBe(files.get(abs("a")));
+		});
+
+		it("passes errors of the parent directory to the watchers of a missing directory", async () => {
+			const manager = getWatcherManager({});
+			const directoryWatcher = manager.getDirectoryWatcher(forward("missing"));
+			const watcher = directoryWatcher.watch(forward("missing"));
+			await waitFor(() => directoryWatcher.parentWatcher !== null);
+			const onError = jest
+				.spyOn(directoryWatcher, "onError")
+				.mockReturnValue(true);
+			const { owner } =
+				/** @type {{ owner: { onError: (err: unknown, seen: Set<unknown>, last: number) => boolean } }} */ (
+					/** @type {unknown} */ (directoryWatcher.parentWatcher)
+				);
+			/**
+			 * @param {string} errPath path of the error
+			 * @returns {NodeJS.ErrnoException} the error
+			 */
+			const error = (errPath) =>
+				Object.assign(new Error("EACCES"), { code: "EACCES", path: errPath });
+			const ofParent = owner.onError(error(fixtures), new Set(), 0);
+			const ofSibling = owner.onError(error(abs("other")), new Set(), 0);
+			watcher.close();
+			expect(ofParent).toBe(true);
+			expect(ofSibling).toBe(false);
+			expect(onError).toHaveBeenCalledTimes(1);
 		});
 
 		it("keeps the time info of a directory another instance watches as a file", async () => {
