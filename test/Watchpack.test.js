@@ -435,6 +435,33 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it.each([false, true])(
+		"should ignore consistently with stateful regexps (array: %s)",
+		(array) => {
+			for (const regexp of [
+				/node_modules/g,
+				/\/node_modules/y,
+				/\/node_modules/gy,
+			]) {
+				regexp.lastIndex = 2;
+				const w = new WatchpackTest({ ignored: array ? [regexp] : regexp });
+				try {
+					for (let i = 0; i < 4; i++) {
+						expect(w.watcherOptions.ignored("/node_modules/a")).toBe(true);
+						expect(w.watcherOptions.ignored("/node_modules/b")).toBe(true);
+						expect(w.watcherOptions.ignored("/a/node_modules/b")).toBe(
+							!regexp.sticky,
+						);
+						expect(w.watcherOptions.ignored("/a/src/b")).toBe(false);
+						expect(regexp.lastIndex).toBe(2);
+					}
+				} finally {
+					w.close();
+				}
+			}
+		},
+	);
+
 	it("should watch a file when ignore is empty array", (done) => {
 		const w = new WatchpackTest({
 			aggregateTimeout: 1000,
