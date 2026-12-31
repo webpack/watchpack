@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const WatchpackTest = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
@@ -1252,6 +1253,44 @@ describe("Watchpack", () => {
 				// two polls later, so the removal is not the newest scan
 				testHelper.tick(300, () => {
 					w.watch([path.join(fixtures, "dir")], [], startTime);
+					testHelper.tick(300, () => {
+						w.close();
+						w2.close();
+						try {
+							expect(events).toEqual(["remove watch (missing on attach)"]);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+		});
+	});
+
+	it("should detect a removal after the start time when its time was dropped", (done) => {
+		// one more than the removal times a directory watcher keeps
+		const count = 1001;
+		testHelper.dir("dir");
+		for (let i = 0; i < count; i++) {
+			fs.writeFileSync(path.join(fixtures, "dir", `f${i}`), "");
+		}
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {string[]} */
+		const events = [];
+		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		testHelper.tick(400, () => {
+			w2.watch({ directories: [path.join(fixtures, "dir")] });
+			testHelper.tick(300, () => {
+				const startTime = Date.now();
+				// in order, so the time of `f0` is the one dropped
+				for (let i = 0; i < count; i++) {
+					fs.unlinkSync(path.join(fixtures, "dir", `f${i}`));
+				}
+				testHelper.tick(400, () => {
+					w.watch([path.join(fixtures, "dir", "f0")], [], startTime);
 					testHelper.tick(300, () => {
 						w.close();
 						w2.close();

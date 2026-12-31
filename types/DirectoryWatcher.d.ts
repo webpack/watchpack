@@ -88,6 +88,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	initialScanFinished: undefined | number;
 	/** @type {Map<string, number>} */
 	removedTimes: Map<string, number>;
+	droppedRemovalTime: number;
 	/** @type {Map<string, AnyWatcher | Set<AnyWatcher>>} */
 	watchers: Map<string, AnyWatcher | Set<AnyWatcher>>;
 	/** @type {Watcher<FileWatcherEvents> | null} */
