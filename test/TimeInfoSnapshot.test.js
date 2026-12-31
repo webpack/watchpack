@@ -213,6 +213,42 @@ describe("getLazyTimeInfoEntries", () => {
 		});
 	});
 
+	it("should give the same maps after a change another Watchpack reads", (done) => {
+		testHelper.dir("dir");
+		testHelper.dir("other");
+		testHelper.file(path.join("dir", "a"));
+		testHelper.tick(400, () => {
+			const w = new Watchpack({ aggregateTimeout: 50 });
+			const other = new Watchpack({ aggregateTimeout: 50 });
+			const file = path.join(fixtures, "dir", "a");
+			w.watch([file], []);
+			testHelper.tick(400, () => {
+				const first = w.getLazyTimeInfoEntries();
+				other.watch({ directories: [path.join(fixtures, "other")] });
+				other.once("aggregated", () => {
+					try {
+						expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
+							first.fileTimeInfoEntries,
+						);
+						expect(first.fileTimeInfoEntries.get(file)).toBe(
+							collect(w).fileTimeInfoEntries.get(file),
+						);
+						w.close();
+						other.close();
+						done();
+					} catch (err) {
+						w.close();
+						other.close();
+						done(err);
+					}
+				});
+				testHelper.tick(400, () => {
+					testHelper.file(path.join("other", "b"));
+				});
+			});
+		});
+	});
+
 	it("should give the entries of a directory given in another spelling", (done) => {
 		testHelper.dir("dir");
 		testHelper.dir("other");

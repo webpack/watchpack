@@ -61,6 +61,8 @@ export class TimeInfoSnapshot {
 	lookupBudget: number;
 	fileTimeInfoEntries: TimeInfoEntriesView;
 	contextTimeInfoEntries: TimeInfoEntriesView;
+	/** @type {DirectoryWatcher[]} */
+	readWatchers: DirectoryWatcher[];
 	/**
 	 * Copies every entry into the maps, as `collectTimeInfoEntries` does.
 	 */
@@ -96,10 +98,14 @@ export class TimeInfoSnapshot {
 	): TimeInfoEntryState;
 }
 /**
- * Fills every pending snapshot, so it keeps what it showed before a change.
- * Each state change `collectTimeInfoEntries` reads calls it first.
+ * Fills the pending snapshots a change reaches, so they keep what they
+ * showed before it. Each state change `collectTimeInfoEntries` reads calls
+ * it first.
+ * @param {DirectoryWatcher=} watcher the directory watcher that changes, none for a change to all
  */
-export function beforeTimeInfoChange(): void;
+export function beforeTimeInfoChange(
+	watcher?: DirectoryWatcher | undefined,
+): void;
 /**
  * A `Map` of time info entries that reads one key from the directory
  * watchers on request, instead of copying them all, until it is filled.
