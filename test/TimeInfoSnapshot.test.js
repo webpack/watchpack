@@ -329,7 +329,13 @@ describe("getLazyTimeInfoEntries", () => {
 					),
 				};
 				expect(before.accuracy).toBeGreaterThan(1);
-				w.once("aggregated", () => {
+				/**
+				 * @param {Set<string>} changes changed files
+				 */
+				const onAggregated = (changes) => {
+					// macOS may report the earlier writes of a late
+					if (!changes.has(other)) return;
+					w.removeListener("aggregated", onAggregated);
 					try {
 						// read before a collect corrects the entry of a
 						const aliasEntry = w
@@ -349,7 +355,8 @@ describe("getLazyTimeInfoEntries", () => {
 						w.close();
 						done(err);
 					}
-				});
+				};
+				w.on("aggregated", onAggregated);
 				testHelper.file("b");
 				testHelper.mtime("b", whole + 1237);
 			});
