@@ -1199,6 +1199,74 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it("should not detect a removal before the start time when a later poll finished at the start time", (done) => {
+		testHelper.file("a");
+		// one options object shares one watcher pool, as webpack does
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {string[]} */
+		const events = [];
+		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		w.on("aggregated", () => events.push("aggregated"));
+		/** @type {jest.SpyInstance | undefined} */
+		let now;
+		testHelper.tick(400, () => {
+			w2.watch([path.join(fixtures, "a")], []);
+			w2.once("remove", () => {
+				// every poll from now on finishes at the start time of `w`
+				const startTime = Date.now() + 100;
+				now = jest.spyOn(Date, "now").mockReturnValue(startTime);
+				testHelper.tick(200, () => {
+					w.watch([path.join(fixtures, "a")], [], startTime);
+					testHelper.tick(300, () => {
+						/** @type {jest.SpyInstance} */ (now).mockRestore();
+						w.close();
+						w2.close();
+						try {
+							expect(events).toEqual([]);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+			testHelper.tick(200, () => testHelper.remove("a"));
+		});
+	});
+
+	it("should detect the removal of a directory after the start time when attaching later", (done) => {
+		testHelper.dir("dir");
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {string[]} */
+		const events = [];
+		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		testHelper.tick(400, () => {
+			w2.watch({ directories: [fixtures] });
+			testHelper.tick(300, () => {
+				const startTime = Date.now();
+				testHelper.remove("dir");
+				// two polls later, so the removal is not the newest scan
+				testHelper.tick(300, () => {
+					w.watch([path.join(fixtures, "dir")], [], startTime);
+					testHelper.tick(300, () => {
+						w.close();
+						w2.close();
+						try {
+							expect(events).toEqual(["remove watch (missing on attach)"]);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+		});
+	});
+
 	it("should not detect a removal before the start time (watched)", (done) => {
 		testHelper.file("a");
 		// one options object shares one watcher pool, as webpack does

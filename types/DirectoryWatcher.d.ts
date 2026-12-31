@@ -153,7 +153,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	removeFile(itemPath: string, initial: boolean, type: EventType): void;
 	/**
-	 * Remembers when a file was removed, for watchers that attach later.
+	 * Remembers when a file or directory was removed, for watchers that attach
+	 * later.
 	 * @param {string} itemPath an item path
 	 */
 	setRemovedTime(itemPath: string): void;
