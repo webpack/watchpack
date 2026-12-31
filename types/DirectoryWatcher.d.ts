@@ -517,6 +517,31 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	getTimes(): Record<string, number>;
 	/**
+	 * The directory watchers `collectTimeInfoEntries` collects with this one.
+	 * @returns {DirectoryWatcher[]} the nested directory watchers, in order
+	 */
+	getNestedTimeInfoWatchers(): DirectoryWatcher[];
+	/**
+	 * Does to one file key what `collectTimeInfoEntries` does to it, before
+	 * the nested directory watchers or, with `after`, after them.
+	 * @param {string} key a file path
+	 * @param {boolean} after whether it is the part after the nested ones
+	 * @param {TimeInfoEntryState} state the entry of the key so far, updated
+	 * @param {Watcher<FileWatcherEvents> | undefined} stopWatcher the watcher to stop after
+	 * @param {(key: string, watcher: Watcher<FileWatcherEvents>) => TimeInfoEntry | undefined} resolve the entry of another key just after the given watcher
+	 * @returns {boolean} whether it stopped at `stopWatcher`
+	 */
+	collectTimeInfoEntry(
+		key: string,
+		after: boolean,
+		state: TimeInfoEntryState,
+		stopWatcher: Watcher<FileWatcherEvents> | undefined,
+		resolve: (
+			key: string,
+			watcher: Watcher<FileWatcherEvents>,
+		) => TimeInfoEntry | undefined,
+	): boolean;
+	/**
 	 * @param {TimeInfoEntries} fileTimestamps file timestamps
 	 * @param {TimeInfoEntries} directoryTimestamps directory timestamps
 	 * @returns {number} safe time
@@ -570,6 +595,8 @@ declare namespace DirectoryWatcher {
 		Entry,
 		ExistenceOnlyTimeEntry,
 		OnlySafeTimeEntry,
+		TimeInfoEntry,
+		TimeInfoEntryState,
 		EventMap,
 		WatcherManager,
 		EventSourceWatcher,
@@ -638,6 +665,8 @@ import watchEventSource = require("./watchEventSource");
 /** @typedef {import("./index").Entry} Entry */
 /** @typedef {import("./index").ExistenceOnlyTimeEntry} ExistenceOnlyTimeEntry */
 /** @typedef {import("./index").OnlySafeTimeEntry} OnlySafeTimeEntry */
+/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntry} TimeInfoEntry */
+/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntryState} TimeInfoEntryState */
 /** @typedef {import("./index").EventMap} EventMap */
 /** @typedef {import("./getWatcherManager").WatcherManager} WatcherManager */
 /** @typedef {import("./watchEventSource").Watcher} EventSourceWatcher */
@@ -650,6 +679,8 @@ type TimeInfoEntries = import("./index").TimeInfoEntries;
 type Entry = import("./index").Entry;
 type ExistenceOnlyTimeEntry = import("./index").ExistenceOnlyTimeEntry;
 type OnlySafeTimeEntry = import("./index").OnlySafeTimeEntry;
+type TimeInfoEntry = import("./TimeInfoSnapshot").TimeInfoEntry;
+type TimeInfoEntryState = import("./TimeInfoSnapshot").TimeInfoEntryState;
 type EventMap = import("./index").EventMap;
 type WatcherManager = import("./getWatcherManager").WatcherManager;
 type EventSourceWatcher = import("./watchEventSource").Watcher;
