@@ -338,8 +338,11 @@ describe("DirectoryWatcher", () => {
 				);
 			dw.resolveSymlink(link, (kind) => {
 				spy.mockRestore();
-				expect(kind).toBe("other");
-				w.close();
+				try {
+					expect(kind).toBe("other");
+				} finally {
+					w.close();
+				}
 				done();
 			});
 		});

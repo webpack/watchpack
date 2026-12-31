@@ -645,7 +645,13 @@ describe("Watchpack events", () => {
 					expect(removed).toEqual([]);
 					expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
 					if (mode === "awaitWriteFinish") {
+						// a late event of the link can start a check that finds the
+						// target gone; it is dropped after stabilityThreshold, unreported
+						await waitFor(() =>
+							Boolean(wp._pendingWrites && wp._pendingWrites.size === 0),
+						);
 						expect(wp._pendingWrites && wp._pendingWrites.size).toBe(0);
+						expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
 					}
 					expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
 					const missing = wp.getTimeInfoEntries().get(link);
