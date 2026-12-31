@@ -1,0 +1,30 @@
+name: Diag
+
+on:
+  push:
+    branches:
+      - diag/windows-start-time
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        polling: ["200", "false"]
+        node-version: [18.x, 22.x]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm ci
+      - run: node diag/start-time.js
+        env:
+          WATCHPACK_POLLING: ${{ matrix.polling }}
+          RUNS: "400"
