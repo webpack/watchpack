@@ -50,16 +50,29 @@ describe("getLazyTimeInfoEntries", () => {
 		testHelper.tick(400, () => {
 			const w = new Watchpack();
 			const missing = path.join(fixtures, "missing");
-			w.watch({
+			const watchOptions = {
 				files: [path.join(fixtures, "c"), missing],
 				directories: [path.join(fixtures, "dir")],
-			});
+			};
+			w.watch(watchOptions);
+			/**
+			 * @returns {ReturnType<typeof w.getLazyTimeInfoEntries>} maps of a snapshot no read filled
+			 */
+			const fresh = () => {
+				// a call after a read would give the filled maps again
+				w.watch(watchOptions);
+				return w.getLazyTimeInfoEntries();
+			};
 			testHelper.tick(400, () => {
 				const lazy = w.getLazyTimeInfoEntries();
 				const eager = collect(w);
 				const keys = [
 					...eager.fileTimeInfoEntries.keys(),
 					path.join(fixtures, "unknown"),
+					// no watcher is in its directory
+					path.join(fixtures, "unknown", "file"),
+					// its directory is itself
+					path.parse(fixtures).root,
 				];
 				for (const key of keys) {
 					expect([key, lazy.fileTimeInfoEntries.has(key)]).toEqual([
@@ -79,25 +92,17 @@ describe("getLazyTimeInfoEntries", () => {
 				);
 				// each of these reads all entries of a fresh snapshot
 				const dir = path.join(fixtures, "dir");
-				expect(
-					w.getLazyTimeInfoEntries().contextTimeInfoEntries.get(dir),
-				).toEqual(eager.contextTimeInfoEntries.get(dir));
-				expect(w.getLazyTimeInfoEntries().contextTimeInfoEntries.has(dir)).toBe(
-					true,
+				expect(fresh().contextTimeInfoEntries.get(dir)).toEqual(
+					eager.contextTimeInfoEntries.get(dir),
 				);
+				expect(fresh().contextTimeInfoEntries.has(dir)).toBe(true);
 				const { size } = eager.fileTimeInfoEntries;
-				expect([
-					...w.getLazyTimeInfoEntries().fileTimeInfoEntries.keys(),
-				]).toHaveLength(size);
-				expect([
-					...w.getLazyTimeInfoEntries().fileTimeInfoEntries.values(),
-				]).toHaveLength(size);
-				expect([
-					...w.getLazyTimeInfoEntries().fileTimeInfoEntries.entries(),
-				]).toHaveLength(size);
+				expect([...fresh().fileTimeInfoEntries.keys()]).toHaveLength(size);
+				expect([...fresh().fileTimeInfoEntries.values()]).toHaveLength(size);
+				expect([...fresh().fileTimeInfoEntries.entries()]).toHaveLength(size);
 				let count = 0;
 				// eslint-disable-next-line unicorn/no-for-each
-				w.getLazyTimeInfoEntries().fileTimeInfoEntries.forEach(() => {
+				fresh().fileTimeInfoEntries.forEach(() => {
 					count++;
 				});
 				expect(count).toBe(size);
@@ -252,7 +257,9 @@ describe("getLazyTimeInfoEntries", () => {
 			const w = new FreshWatchpack({ aggregateTimeout: 50 });
 			const file = path.join(fixtures, "a");
 			const other = path.join(fixtures, "b");
-			w.watch([file, other], []);
+			// on a case-insensitive file system the same file as a
+			const alias = path.join(fixtures, "A");
+			w.watch([file, other, alias], []);
 			testHelper.tick(400, () => {
 				const { fileTimeInfoEntries } = w.getLazyTimeInfoEntries();
 				const before = {
@@ -263,6 +270,13 @@ describe("getLazyTimeInfoEntries", () => {
 				expect(before.accuracy).toBeGreaterThan(1);
 				w.once("aggregated", () => {
 					try {
+						// read before a collect corrects the entry of a
+						const aliasEntry = w
+							.getLazyTimeInfoEntries()
+							.fileTimeInfoEntries.get(alias);
+						expect(aliasEntry).toEqual(
+							collect(w).fileTimeInfoEntries.get(alias),
+						);
 						// the mtime of b lowers the accuracy that a is collected with
 						expect(collect(w).fileTimeInfoEntries.get(file)).not.toEqual(
 							before,

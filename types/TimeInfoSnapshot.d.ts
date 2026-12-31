@@ -52,12 +52,24 @@ export class TimeInfoSnapshot {
 	steps: TimeInfoStep[] | undefined;
 	/** @type {Map<string, number[]> | undefined} */
 	stepsByPath: Map<string, number[]> | undefined;
+	/**
+	 * `hasWatcherWithGivenPath` of each directory watcher read so far
+	 * @type {Map<DirectoryWatcher, boolean>}
+	 */
+	givenPaths: Map<DirectoryWatcher, boolean>;
+	lookups: number;
+	lookupBudget: number;
 	fileTimeInfoEntries: TimeInfoEntriesView;
 	contextTimeInfoEntries: TimeInfoEntriesView;
 	/**
 	 * Copies every entry into the maps, as `collectTimeInfoEntries` does.
 	 */
 	fill(): void;
+	/**
+	 * Counts a lookup: past the budget filling costs less than more lookups.
+	 * @returns {boolean} whether the lookups are over the budget
+	 */
+	isOverLookupBudget(): boolean;
 	/**
 	 * Fills it and stops it from being shared, before a change or a write.
 	 */

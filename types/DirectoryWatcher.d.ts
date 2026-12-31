@@ -522,6 +522,12 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	getNestedTimeInfoWatchers(): DirectoryWatcher[];
 	/**
+	 * Whether a watcher was given its path in another spelling, e.g. with
+	 * other separators: then any watcher may set the entry of a key.
+	 * @returns {boolean} whether one was
+	 */
+	hasWatcherWithGivenPath(): boolean;
+	/**
 	 * Does to one file key what `collectTimeInfoEntries` does to it, before
 	 * the nested directory watchers or, with `after`, after them.
 	 * @param {string} key a file path
@@ -529,6 +535,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 * @param {TimeInfoEntryState} state the entry of the key so far, updated
 	 * @param {Watcher<FileWatcherEvents> | undefined} stopWatcher the watcher to stop after
 	 * @param {(key: string, watcher: Watcher<FileWatcherEvents>) => TimeInfoEntry | undefined} resolve the entry of another key just after the given watcher
+	 * @param {boolean} givenPaths whether `hasWatcherWithGivenPath` is true
 	 * @returns {boolean} whether it stopped at `stopWatcher`
 	 */
 	collectTimeInfoEntry(
@@ -540,6 +547,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 			key: string,
 			watcher: Watcher<FileWatcherEvents>,
 		) => TimeInfoEntry | undefined,
+		givenPaths: boolean,
 	): boolean;
 	/**
 	 * @param {TimeInfoEntries} fileTimestamps file timestamps
