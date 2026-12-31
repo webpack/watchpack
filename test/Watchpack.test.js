@@ -1278,24 +1278,28 @@ describe("Watchpack", () => {
 		const options = { poll: 50 };
 		const w2 = new WatchpackTest(options);
 		const w = new WatchpackTest(options);
-		/** @type {string[]} */
-		const events = [];
-		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		/** @type {Set<string>} */
+		const removed = new Set();
+		w.on("remove", (file, type) => {
+			if (type === "watch (missing on attach)") removed.add(file);
+		});
+		const files = Array.from({ length: count }, (_, i) =>
+			path.join(fixtures, "dir", `f${i}`),
+		);
 		testHelper.tick(400, () => {
 			w2.watch({ directories: [path.join(fixtures, "dir")] });
 			testHelper.tick(300, () => {
 				const startTime = Date.now();
-				// in order, so the time of `f0` is the one dropped
-				for (let i = 0; i < count; i++) {
-					fs.unlinkSync(path.join(fixtures, "dir", `f${i}`));
-				}
+				for (const file of files) fs.unlinkSync(file);
 				testHelper.tick(400, () => {
-					w.watch([path.join(fixtures, "dir", "f0")], [], startTime);
+					// the scan drops one time, in the order it found the files:
+					// whichever it is, every removal must still be reported
+					w.watch(files, [], startTime);
 					testHelper.tick(300, () => {
 						w.close();
 						w2.close();
 						try {
-							expect(events).toEqual(["remove watch (missing on attach)"]);
+							expect(removed.size).toBe(count);
 							done();
 						} catch (err) {
 							done(err);
