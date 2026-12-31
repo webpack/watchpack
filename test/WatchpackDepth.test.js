@@ -434,8 +434,12 @@ describe("depth", () => {
 
 		const aggregated = aggregatedWith(wpC, dirC, 5000);
 		testHelper.file(path.join("target", "f"));
+		const changes = await aggregated;
+		expect(changes).not.toBe("timeout");
 		// the event may also carry a late change of the root from the setup
-		expect(await aggregated).toContain(dirC);
+		expect(
+			[.../** @type {Set<string>} */ (changes)].filter((item) => item !== root),
+		).toEqual([dirC]);
 		wpA.close();
 		wpC.close();
 	});
