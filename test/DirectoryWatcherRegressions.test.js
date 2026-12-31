@@ -309,6 +309,40 @@ describe("DirectoryWatcher", () => {
 				done();
 			});
 		});
+
+		it("should resolve a symlink as other when its target cannot be read", (done) => {
+			testHelper.dir("a");
+			testHelper.dir(path.join("a", "target"));
+			const link = path.join(fixtures, "link");
+			fs.symlinkSync(path.join(fixtures, "a", "target"), link, "dir");
+			const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
+			const w = dw.watch(path.join(fixtures, "other"));
+			/**
+			 * @param {string} target target
+			 * @param {(err: NodeJS.ErrnoException | null) => void} callback callback
+			 */
+			const failStat = (target, callback) => {
+				// the target goes away between reading the link and its stats
+				const err = /** @type {NodeJS.ErrnoException} */ (
+					new Error(`ENOENT: no such file or directory, stat '${target}'`)
+				);
+				err.code = "ENOENT";
+				process.nextTick(callback, err);
+			};
+			const spy = jest
+				.spyOn(gracefulFs, "stat")
+				.mockImplementationOnce(
+					/** @type {typeof gracefulFs.stat} */ (
+						/** @type {unknown} */ (failStat)
+					),
+				);
+			dw.resolveSymlink(link, (kind) => {
+				spy.mockRestore();
+				expect(kind).toBe("other");
+				w.close();
+				done();
+			});
+		});
 	}
 
 	if (IS_LINUX && !FORCES_POLLING) {
