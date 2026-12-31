@@ -275,6 +275,36 @@ describe("depth", () => {
 			});
 		});
 
+	/**
+	 * @param {InstanceType<typeof Watchpack>} wp watchpack
+	 * @param {string} item the change to wait for
+	 * @param {number} ms how long to wait
+	 * @returns {Promise<Set<string> | "timeout">} the changes of all aggregated events up to the first one that has the item
+	 */
+	const aggregatedWith = (wp, item, ms) =>
+		new Promise((resolve) => {
+			/** @type {NodeJS.Timeout | undefined} */
+			let timer;
+			/** @type {Set<string>} */
+			const seen = new Set();
+			/**
+			 * @param {Set<string>} changes changes
+			 */
+			const onAggregated = (changes) => {
+				// macOS can report a late change of a parent from the setup first
+				for (const change of changes) seen.add(change);
+				if (!changes.has(item)) return;
+				clearTimeout(timer);
+				wp.removeListener("aggregated", onAggregated);
+				resolve(seen);
+			};
+			timer = setTimeout(() => {
+				wp.removeListener("aggregated", onAggregated);
+				resolve("timeout");
+			}, ms);
+			wp.on("aggregated", onAggregated);
+		});
+
 	it("watches the targets of file symlinks of a directory watched with depth 0", async () => {
 		testHelper.dir("dir");
 		testHelper.dir("out");
@@ -405,9 +435,14 @@ describe("depth", () => {
 		wpB.close();
 		await pause();
 
-		const aggregated = nextAggregated(wpC, 5000);
+		const aggregated = aggregatedWith(wpC, dirC, 5000);
 		testHelper.file(path.join("target", "f"));
-		expect(await aggregated).toEqual(new Set([dirC]));
+		const changes = await aggregated;
+		expect(changes).not.toBe("timeout");
+		// the events may also carry a late change of the root from the setup
+		expect(
+			[.../** @type {Set<string>} */ (changes)].filter((item) => item !== root),
+		).toEqual([dirC]);
 		wpA.close();
 		wpC.close();
 	});
