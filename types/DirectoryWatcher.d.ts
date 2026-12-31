@@ -604,6 +604,7 @@ declare class Watcher<T extends EventMap> extends EventEmitter<{
 	);
 	directoryWatcher: DirectoryWatcher;
 	path: string;
+	givenPath: string;
 	startTime: number | undefined;
 	closed: boolean;
 	attached: boolean;
