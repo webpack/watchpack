@@ -46,7 +46,6 @@ export class TimeInfoSnapshot {
 	constructor(watchers: DirectoryWatcher[]);
 	watchers: import("./DirectoryWatcher")[];
 	lazy: boolean;
-	released: boolean;
 	/** @type {TimeInfoStep[] | undefined} */
 	steps: TimeInfoStep[] | undefined;
 	/** @type {Map<string, number[]> | undefined} */
@@ -58,8 +57,8 @@ export class TimeInfoSnapshot {
 	 */
 	fill(): void;
 	/**
-	 * Stops keeping the entries of the time it was taken: later reads show
-	 * the current ones.
+	 * Stops keeping the entries of the time it was taken, for maps no longer
+	 * valid: a change no longer fills them.
 	 */
 	release(): void;
 	/**

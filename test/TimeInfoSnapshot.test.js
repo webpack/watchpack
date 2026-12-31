@@ -156,19 +156,27 @@ describe("getLazyTimeInfoEntries", () => {
 		});
 	});
 
-	it("should show the current entries after the next watch", (done) => {
+	it("should give the same maps until a change or the next watch", (done) => {
 		testHelper.file("a");
 		testHelper.tick(400, () => {
 			const w = new Watchpack({ aggregateTimeout: 50 });
 			const file = path.join(fixtures, "a");
 			w.watch([file], []);
 			testHelper.tick(400, () => {
-				const lazy = w.getLazyTimeInfoEntries();
-				w.watch([file], []);
+				const first = w.getLazyTimeInfoEntries();
+				expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
+					first.fileTimeInfoEntries,
+				);
 				w.once("aggregated", () => {
 					try {
-						expect(lazy.fileTimeInfoEntries.get(file)).toBe(
-							collect(w).fileTimeInfoEntries.get(file),
+						// the change filled the first maps
+						const second = w.getLazyTimeInfoEntries();
+						expect(second.fileTimeInfoEntries).not.toBe(
+							first.fileTimeInfoEntries,
+						);
+						w.watch([file], []);
+						expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).not.toBe(
+							second.fileTimeInfoEntries,
 						);
 						w.close();
 						done();
@@ -178,6 +186,35 @@ describe("getLazyTimeInfoEntries", () => {
 					}
 				});
 				testHelper.file("a");
+			});
+		});
+	});
+
+	it("should give the entries of a directory given in another spelling", (done) => {
+		testHelper.dir("dir");
+		testHelper.dir("other");
+		testHelper.file(path.join("dir", "a"));
+		testHelper.file(path.join("other", "b"));
+		testHelper.tick(400, () => {
+			const w = new Watchpack();
+			// files of a directory watcher are keyed by normalized paths
+			const doubled = `${fixtures}${path.sep}${path.sep}dir`;
+			const forward = path.join(fixtures, "other").replace(/\\/g, "/");
+			w.watch({ directories: [doubled, forward] });
+			testHelper.tick(400, () => {
+				const lazy = w.getLazyTimeInfoEntries();
+				const eager = collect(w);
+				const keys = [...eager.fileTimeInfoEntries.keys()];
+				expect(keys).toContain(path.join(fixtures, "dir", "a"));
+				expect(keys).toContain(path.join(fixtures, "other", "b"));
+				for (const key of keys) {
+					expect([key, lazy.fileTimeInfoEntries.get(key)]).toEqual([
+						key,
+						eager.fileTimeInfoEntries.get(key),
+					]);
+				}
+				w.close();
+				done();
 			});
 		});
 	});

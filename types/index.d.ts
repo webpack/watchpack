@@ -252,8 +252,8 @@ declare class Watchpack extends EventEmitter<{
 	aggregatedChanges: Changes;
 	/** @type {Removals} */
 	aggregatedRemovals: Removals;
-	/** @type {TimeInfoSnapshot[]} */
-	_timeInfoSnapshots: TimeInfoSnapshot[];
+	/** @type {TimeInfoSnapshot | undefined} */
+	_timeInfoSnapshot: TimeInfoSnapshot | undefined;
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
 	_onTimeout(): void;
@@ -450,8 +450,8 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * Gives what `collectTimeInfoEntries` collects, but reads an entry only
-	 * when it is asked for. The maps show the entries of this call until the
-	 * next `watch` or `close`, and the current ones after it.
+	 * when it is asked for. The maps are valid until the next `watch` or
+	 * `close`; a call without a change since the last one gives the same maps.
 	 * @returns {{ fileTimeInfoEntries: TimeInfoEntries, contextTimeInfoEntries: TimeInfoEntries }} file and directory time info entries
 	 */
 	getLazyTimeInfoEntries(): {
@@ -463,9 +463,9 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	_getAllDirectoryWatchers(): DirectoryWatcher[];
 	/**
-	 * Lets the maps of `getLazyTimeInfoEntries` show the current entries.
+	 * Ends the maps of `getLazyTimeInfoEntries`: a change no longer fills them.
 	 */
-	_releaseTimeInfoSnapshots(): void;
+	_releaseTimeInfoSnapshot(): void;
 	/**
 	 * @returns {Aggregated} aggregated info
 	 */

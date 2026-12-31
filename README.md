@@ -691,7 +691,7 @@ wp.collectTimeInfoEntries(files, directories);
 
 ### `getLazyTimeInfoEntries()`
 
-Gives the same two `Map`s as `collectTimeInfoEntries()`, but reads an entry only when you ask for it with `get` or `has`. Use it when you read a few entries of many: it skips copying all of them. Until the next `watch()` or `close()` the maps show the entries of the time of the call; after it, the current ones.
+Gives the same two `Map`s as `collectTimeInfoEntries()`, but reads a file entry only when you ask for it with `get` or `has`. Use it when you read a few entries of many: it skips copying all of them. Reading the directory map, `size`, iterating, writing or a file change before you are done copies all entries, as `collectTimeInfoEntries()` does. The maps show the entries of the time of the call and are valid until the next `watch()` or `close()`: call it again after those. A call with no change since the last one gives the same maps.
 
 ```js
 const { fileTimeInfoEntries, contextTimeInfoEntries } =
