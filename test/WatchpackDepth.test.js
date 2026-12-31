@@ -279,21 +279,24 @@ describe("depth", () => {
 	 * @param {InstanceType<typeof Watchpack>} wp watchpack
 	 * @param {string} item the change to wait for
 	 * @param {number} ms how long to wait
-	 * @returns {Promise<Set<string> | "timeout">} the changes of the first aggregated event that has the item
+	 * @returns {Promise<Set<string> | "timeout">} the changes of all aggregated events up to the first one that has the item
 	 */
 	const aggregatedWith = (wp, item, ms) =>
 		new Promise((resolve) => {
 			/** @type {NodeJS.Timeout | undefined} */
 			let timer;
+			/** @type {Set<string>} */
+			const seen = new Set();
 			/**
 			 * @param {Set<string>} changes changes
 			 */
 			const onAggregated = (changes) => {
 				// macOS can report a late change of a parent from the setup first
+				for (const change of changes) seen.add(change);
 				if (!changes.has(item)) return;
 				clearTimeout(timer);
 				wp.removeListener("aggregated", onAggregated);
-				resolve(changes);
+				resolve(seen);
 			};
 			timer = setTimeout(() => {
 				wp.removeListener("aggregated", onAggregated);
@@ -436,7 +439,7 @@ describe("depth", () => {
 		testHelper.file(path.join("target", "f"));
 		const changes = await aggregated;
 		expect(changes).not.toBe("timeout");
-		// the event may also carry a late change of the root from the setup
+		// the events may also carry a late change of the root from the setup
 		expect(
 			[.../** @type {Set<string>} */ (changes)].filter((item) => item !== root),
 		).toEqual([dirC]);
