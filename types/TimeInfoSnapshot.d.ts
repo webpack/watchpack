@@ -46,6 +46,8 @@ export class TimeInfoSnapshot {
 	constructor(watchers: DirectoryWatcher[]);
 	watchers: import("./DirectoryWatcher")[];
 	lazy: boolean;
+	changed: boolean;
+	filling: boolean;
 	/** @type {TimeInfoStep[] | undefined} */
 	steps: TimeInfoStep[] | undefined;
 	/** @type {Map<string, number[]> | undefined} */
@@ -56,6 +58,10 @@ export class TimeInfoSnapshot {
 	 * Copies every entry into the maps, as `collectTimeInfoEntries` does.
 	 */
 	fill(): void;
+	/**
+	 * Fills it and stops it from being shared, before a change or a write.
+	 */
+	markChanged(): void;
 	/**
 	 * Stops keeping the entries of the time it was taken, for maps no longer
 	 * valid: a change no longer fills them.

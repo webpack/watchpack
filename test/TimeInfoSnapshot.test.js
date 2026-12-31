@@ -110,17 +110,29 @@ describe("getLazyTimeInfoEntries", () => {
 	it("should give the entry of a file given with forward slashes", (done) => {
 		testHelper.dir("dir");
 		testHelper.file(path.join("dir", "a"));
+		testHelper.dir(path.join("dir", "sub"));
 		testHelper.tick(400, () => {
 			const w = new Watchpack();
-			const file = path.join(fixtures, "dir", "a").replace(/\\/g, "/");
-			w.watch([file], []);
+			/**
+			 * @param {string} name a name in the fixtures
+			 * @returns {string} its path with forward slashes
+			 */
+			const forward = (name) => path.join(fixtures, name).replace(/\\/g, "/");
+			const file = forward(path.join("dir", "a"));
+			// on Windows these differ from the normalized paths of their watchers
+			const missing = forward(path.join("dir", "missing"));
+			const directory = forward(path.join("dir", "sub"));
+			w.watch([file, missing, directory], []);
 			testHelper.tick(400, () => {
 				const lazy = w.getLazyTimeInfoEntries();
 				const eager = collect(w);
 				expect(lazy.fileTimeInfoEntries.get(file)).toBeDefined();
-				expect(lazy.fileTimeInfoEntries.get(file)).toBe(
-					eager.fileTimeInfoEntries.get(file),
-				);
+				for (const key of [file, missing, directory]) {
+					expect([key, lazy.fileTimeInfoEntries.get(key)]).toEqual([
+						key,
+						eager.fileTimeInfoEntries.get(key),
+					]);
+				}
 				w.close();
 				done();
 			});
@@ -164,6 +176,12 @@ describe("getLazyTimeInfoEntries", () => {
 			w.watch([file], []);
 			testHelper.tick(400, () => {
 				const first = w.getLazyTimeInfoEntries();
+				expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
+					first.fileTimeInfoEntries,
+				);
+				// reading all entries is no change
+				expect(first.fileTimeInfoEntries.size).toBeGreaterThan(0);
+				expect(first.contextTimeInfoEntries.has(fixtures)).toBe(true);
 				expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
 					first.fileTimeInfoEntries,
 				);
@@ -215,6 +233,50 @@ describe("getLazyTimeInfoEntries", () => {
 				}
 				w.close();
 				done();
+			});
+		});
+	});
+
+	it("should keep the entries of its call when the fs accuracy drops", (done) => {
+		// a fresh module starts at the default 2000ms accuracy
+		/** @type {typeof Watchpack} */
+		let FreshWatchpack = Watchpack;
+		jest.isolateModules(() => {
+			FreshWatchpack = require("../lib");
+		});
+		const whole = Math.floor(Date.now() / 2000) * 2000 - 4000;
+		testHelper.file("a");
+		testHelper.mtime("a", whole);
+		testHelper.mtime(".", whole);
+		testHelper.tick(400, () => {
+			const w = new FreshWatchpack({ aggregateTimeout: 50 });
+			const file = path.join(fixtures, "a");
+			const other = path.join(fixtures, "b");
+			w.watch([file, other], []);
+			testHelper.tick(400, () => {
+				const { fileTimeInfoEntries } = w.getLazyTimeInfoEntries();
+				const before = {
+					.../** @type {import("../lib/index").Entry} */ (
+						fileTimeInfoEntries.get(file)
+					),
+				};
+				expect(before.accuracy).toBeGreaterThan(1);
+				w.once("aggregated", () => {
+					try {
+						// the mtime of b lowers the accuracy that a is collected with
+						expect(collect(w).fileTimeInfoEntries.get(file)).not.toEqual(
+							before,
+						);
+						expect(fileTimeInfoEntries.get(file)).toEqual(before);
+						w.close();
+						done();
+					} catch (err) {
+						w.close();
+						done(err);
+					}
+				});
+				testHelper.file("b");
+				testHelper.mtime("b", whole + 1237);
 			});
 		});
 	});
