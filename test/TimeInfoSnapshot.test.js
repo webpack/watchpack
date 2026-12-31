@@ -213,6 +213,31 @@ describe("getLazyTimeInfoEntries", () => {
 		});
 	});
 
+	it("should miss a key that is not a path, as a Map does", (done) => {
+		testHelper.file("a");
+		testHelper.tick(400, () => {
+			const w = new Watchpack({ aggregateTimeout: 50 });
+			w.watch([path.join(fixtures, "a")], []);
+			testHelper.tick(400, () => {
+				const { fileTimeInfoEntries } = w.getLazyTimeInfoEntries();
+				for (const key of [undefined, null, 1, {}]) {
+					expect(
+						fileTimeInfoEntries.get(
+							/** @type {string} */ (/** @type {unknown} */ (key)),
+						),
+					).toBeUndefined();
+					expect(
+						fileTimeInfoEntries.has(
+							/** @type {string} */ (/** @type {unknown} */ (key)),
+						),
+					).toBe(false);
+				}
+				w.close();
+				done();
+			});
+		});
+	});
+
 	it("should give the same maps after a change another Watchpack reads", (done) => {
 		testHelper.dir("dir");
 		testHelper.dir("other");
