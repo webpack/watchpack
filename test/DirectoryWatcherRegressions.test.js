@@ -317,11 +317,14 @@ describe("DirectoryWatcher", () => {
 			fs.symlinkSync(path.join(fixtures, "a", "target"), link, "dir");
 			const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
 			const w = dw.watch(path.join(fixtures, "other"));
+			/** @type {string[]} */
+			const failed = [];
 			/**
 			 * @param {string} target target
 			 * @param {(err: NodeJS.ErrnoException | null) => void} callback callback
 			 */
 			const failStat = (target, callback) => {
+				failed.push(target);
 				// the target goes away between reading the link and its stats
 				const err = /** @type {NodeJS.ErrnoException} */ (
 					new Error(`ENOENT: no such file or directory, stat '${target}'`)
@@ -339,6 +342,9 @@ describe("DirectoryWatcher", () => {
 			dw.resolveSymlink(link, (kind) => {
 				spy.mockRestore();
 				try {
+					expect(failed).toEqual([
+						fs.realpathSync(path.join(fixtures, "a", "target")),
+					]);
 					expect(kind).toBe("other");
 				} finally {
 					w.close();
