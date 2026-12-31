@@ -1425,6 +1425,93 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it("should learn the fs accuracy from the sub-millisecond part of mtime (#295)", (done) => {
+		// as seen on Windows: mtime is a Date, which drops what is below a
+		// millisecond, so a whole second there hides that the mtime is finer
+		const second = Math.floor(Date.now() / 1000) * 1000 - 2000;
+		// replaced by a fresh copy, whose fs accuracy starts at 2000ms
+		let FreshWatchpack = WatchpackTest;
+		/** @type {jest.SpyInstance[]} */
+		const spies = [];
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const sub = path.join(fixtures, "dir", "sub");
+		/** @type {string[]} */
+		const calls = [];
+		/**
+		 * @param {string} target target
+		 * @param {import("fs").Stats} stats stats
+		 * @returns {import("fs").Stats} the stats as seen on Windows for `sub`
+		 */
+		const asOnWindows = (target, stats) => {
+			calls.push(target);
+			if (target === sub) {
+				stats.mtime = new Date(second);
+				stats.mtimeMs = second + 0.3535;
+				stats.birthtime = new Date(second);
+				stats.birthtimeMs = second + 0.3535;
+			}
+			return stats;
+		};
+		jest.isolateModules(() => {
+			const freshFs = require("graceful-fs");
+
+			const { lstat, lstatSync } = freshFs;
+			spies.push(
+				jest.spyOn(freshFs, "lstatSync").mockImplementation(
+					/** @type {typeof freshFs.lstatSync} */ (
+						/** @type {unknown} */ (
+							/**
+							 * @param {string} target target
+							 * @returns {import("fs").Stats} stats
+							 */
+							(target) => asOnWindows(target, lstatSync(target))
+						)
+					),
+				),
+				jest.spyOn(freshFs, "lstat").mockImplementation(
+					/** @type {typeof freshFs.lstat} */ (
+						/** @type {unknown} */ (
+							/**
+							 * @param {string} target target
+							 * @param {(err: NodeJS.ErrnoException | null, stats?: import("fs").Stats) => void} callback callback
+							 * @returns {void}
+							 */
+							(target, callback) =>
+								lstat(target, (err, stats) =>
+									callback(err, err ? stats : asOnWindows(target, stats)),
+								)
+						)
+					),
+				),
+			);
+			FreshWatchpack = require("../lib");
+		});
+		const w = new FreshWatchpack({
+			aggregateTimeout: 100,
+		});
+		/** @type {string[]} */
+		const changes = [];
+		w.on("change", (file) => {
+			changes.push(file);
+		});
+		w.watch({
+			directories: [path.join(fixtures, "dir")],
+			startTime: second + 1100,
+		});
+		testHelper.tick(1000, () => {
+			w.close();
+			for (const spy of spies) spy.mockRestore();
+			try {
+				expect(calls).toContain(sub);
+				expect(changes).toEqual([]);
+				done();
+			} catch (err) {
+				done(err);
+			}
+		});
+	});
+
 	it("should not report changes to a folder watched as file when items are added", (done) => {
 		const w = new WatchpackTest({
 			aggregateTimeout: 100,
