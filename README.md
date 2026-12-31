@@ -689,6 +689,16 @@ const directories = new Map();
 wp.collectTimeInfoEntries(files, directories);
 ```
 
+### `getLazyTimeInfoEntries()`
+
+Gives the same two `Map`s as `collectTimeInfoEntries()`, but reads an entry only when you ask for it with `get` or `has`. Use it when you read a few entries of many: it skips copying all of them. Until the next `watch()` or `close()` the maps show the entries of the time of the call; after it, the current ones.
+
+```js
+const { fileTimeInfoEntries, contextTimeInfoEntries } =
+	wp.getLazyTimeInfoEntries();
+const entry = fileTimeInfoEntries.get(filePath);
+```
+
 ### `getTimes()` (deprecated)
 
 Returns an object from absolute path to the change time (a number) for all known files. Use `getTimeInfoEntries()` instead.
