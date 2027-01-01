@@ -19,6 +19,7 @@ declare namespace _exports {
 		OnlySafeTimeEntry,
 		ExistenceOnlyTimeEntry,
 		TimeInfoEntries,
+		LazyTimeInfoEntries,
 		Changes,
 		Removals,
 		Aggregated,
@@ -122,6 +123,10 @@ type TimeInfoEntries = Map<
 	string,
 	Entry | OnlySafeTimeEntry | ExistenceOnlyTimeEntry | null
 >;
+type LazyTimeInfoEntries = {
+	fileTimeInfoEntries: TimeInfoEntries;
+	contextTimeInfoEntries: TimeInfoEntries;
+};
 type Changes = Set<string>;
 type Removals = Set<string>;
 type Aggregated = {
@@ -437,9 +442,26 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	getTimes(): Record<string, number>;
 	/**
-	 * @returns {TimeInfoEntries} time info entries
+	 * @overload
+	 * @param {{ lazy?: false }=} options options
+	 * @returns {TimeInfoEntries} time info entries of files and directories
 	 */
-	getTimeInfoEntries(): TimeInfoEntries;
+	getTimeInfoEntries(
+		options?:
+			| {
+					lazy?: false;
+			  }
+			| undefined,
+	): TimeInfoEntries;
+	/**
+	 * Gives what `collectTimeInfoEntries` collects, but reads an entry only when
+	 * it is asked for. The maps are valid until the next `watch` or `close`; a
+	 * call without a change since the last one gives the same maps.
+	 * @overload
+	 * @param {{ lazy: true }} options read an entry only when it is asked for
+	 * @returns {LazyTimeInfoEntries} file and directory time info entries
+	 */
+	getTimeInfoEntries(options: { lazy: true }): LazyTimeInfoEntries;
 	/**
 	 * @param {TimeInfoEntries} fileTimestamps file timestamps
 	 * @param {TimeInfoEntries} directoryTimestamps directory timestamps
@@ -449,21 +471,11 @@ declare class Watchpack extends EventEmitter<{
 		directoryTimestamps: TimeInfoEntries,
 	): void;
 	/**
-	 * Gives what `collectTimeInfoEntries` collects, but reads an entry only
-	 * when it is asked for. The maps are valid until the next `watch` or
-	 * `close`; a call without a change since the last one gives the same maps.
-	 * @returns {{ fileTimeInfoEntries: TimeInfoEntries, contextTimeInfoEntries: TimeInfoEntries }} file and directory time info entries
-	 */
-	getLazyTimeInfoEntries(): {
-		fileTimeInfoEntries: TimeInfoEntries;
-		contextTimeInfoEntries: TimeInfoEntries;
-	};
-	/**
 	 * @returns {DirectoryWatcher[]} the directory watchers of this instance, in order
 	 */
 	_getAllDirectoryWatchers(): DirectoryWatcher[];
 	/**
-	 * Ends the maps of `getLazyTimeInfoEntries`: a change no longer fills them.
+	 * Ends the lazy maps of `getTimeInfoEntries`: a change no longer fills them.
 	 */
 	_releaseTimeInfoSnapshot(): void;
 	/**

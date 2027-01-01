@@ -32,7 +32,7 @@ const collect = (w) => {
 const sorted = (map) =>
 	[...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
-describe("getLazyTimeInfoEntries", () => {
+describe("getTimeInfoEntries({ lazy: true })", () => {
 	beforeEach((done) => {
 		testHelper.before(done);
 	});
@@ -56,15 +56,15 @@ describe("getLazyTimeInfoEntries", () => {
 			};
 			w.watch(watchOptions);
 			/**
-			 * @returns {ReturnType<typeof w.getLazyTimeInfoEntries>} maps of a snapshot no read filled
+			 * @returns {import("../lib/index").LazyTimeInfoEntries} maps of a snapshot no read filled
 			 */
 			const fresh = () => {
 				// a call after a read would give the filled maps again
 				w.watch(watchOptions);
-				return w.getLazyTimeInfoEntries();
+				return w.getTimeInfoEntries({ lazy: true });
 			};
 			testHelper.tick(400, () => {
-				const lazy = w.getLazyTimeInfoEntries();
+				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				const keys = [
 					...eager.fileTimeInfoEntries.keys(),
@@ -129,7 +129,7 @@ describe("getLazyTimeInfoEntries", () => {
 			const directory = forward(path.join("dir", "sub"));
 			w.watch([file, missing, directory], []);
 			testHelper.tick(400, () => {
-				const lazy = w.getLazyTimeInfoEntries();
+				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				expect(lazy.fileTimeInfoEntries.get(file)).toBeDefined();
 				for (const key of [file, missing, directory]) {
@@ -152,7 +152,7 @@ describe("getLazyTimeInfoEntries", () => {
 			w.watch([file], []);
 			testHelper.tick(400, () => {
 				const before = collect(w).fileTimeInfoEntries.get(file);
-				const lazy = w.getLazyTimeInfoEntries();
+				const lazy = w.getTimeInfoEntries({ lazy: true });
 				w.once("aggregated", () => {
 					try {
 						const now = collect(w).fileTimeInfoEntries.get(file);
@@ -180,27 +180,27 @@ describe("getLazyTimeInfoEntries", () => {
 			const file = path.join(fixtures, "a");
 			w.watch([file], []);
 			testHelper.tick(400, () => {
-				const first = w.getLazyTimeInfoEntries();
-				expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
+				const first = w.getTimeInfoEntries({ lazy: true });
+				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
 					first.fileTimeInfoEntries,
 				);
 				// reading all entries is no change
 				expect(first.fileTimeInfoEntries.size).toBeGreaterThan(0);
 				expect(first.contextTimeInfoEntries.has(fixtures)).toBe(true);
-				expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
+				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
 					first.fileTimeInfoEntries,
 				);
 				w.once("aggregated", () => {
 					try {
 						// the change filled the first maps
-						const second = w.getLazyTimeInfoEntries();
+						const second = w.getTimeInfoEntries({ lazy: true });
 						expect(second.fileTimeInfoEntries).not.toBe(
 							first.fileTimeInfoEntries,
 						);
 						w.watch([file], []);
-						expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).not.toBe(
-							second.fileTimeInfoEntries,
-						);
+						expect(
+							w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
+						).not.toBe(second.fileTimeInfoEntries);
 						w.close();
 						done();
 					} catch (err) {
@@ -219,7 +219,7 @@ describe("getLazyTimeInfoEntries", () => {
 			const w = new Watchpack({ aggregateTimeout: 50 });
 			w.watch([path.join(fixtures, "a")], []);
 			testHelper.tick(400, () => {
-				const { fileTimeInfoEntries } = w.getLazyTimeInfoEntries();
+				const { fileTimeInfoEntries } = w.getTimeInfoEntries({ lazy: true });
 				for (const key of [undefined, null, 1, {}]) {
 					expect(
 						fileTimeInfoEntries.get(
@@ -247,8 +247,12 @@ describe("getLazyTimeInfoEntries", () => {
 			first.watch([file], []);
 			second.watch([file], []);
 			testHelper.tick(400, () => {
-				const firstMap = first.getLazyTimeInfoEntries().fileTimeInfoEntries;
-				const secondMap = second.getLazyTimeInfoEntries().fileTimeInfoEntries;
+				const firstMap = first.getTimeInfoEntries({
+					lazy: true,
+				}).fileTimeInfoEntries;
+				const secondMap = second.getTimeInfoEntries({
+					lazy: true,
+				}).fileTimeInfoEntries;
 				const before = collect(first).fileTimeInfoEntries.get(file);
 				first.once("aggregated", () => {
 					try {
@@ -281,13 +285,13 @@ describe("getLazyTimeInfoEntries", () => {
 			const file = path.join(fixtures, "dir", "a");
 			w.watch([file], []);
 			testHelper.tick(400, () => {
-				const first = w.getLazyTimeInfoEntries();
+				const first = w.getTimeInfoEntries({ lazy: true });
 				other.watch({ directories: [path.join(fixtures, "other")] });
 				other.once("aggregated", () => {
 					try {
-						expect(w.getLazyTimeInfoEntries().fileTimeInfoEntries).toBe(
-							first.fileTimeInfoEntries,
-						);
+						expect(
+							w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
+						).toBe(first.fileTimeInfoEntries);
 						expect(first.fileTimeInfoEntries.get(file)).toBe(
 							collect(w).fileTimeInfoEntries.get(file),
 						);
@@ -319,7 +323,7 @@ describe("getLazyTimeInfoEntries", () => {
 			const forward = path.join(fixtures, "other").replace(/\\/g, "/");
 			w.watch({ directories: [doubled, forward] });
 			testHelper.tick(400, () => {
-				const lazy = w.getLazyTimeInfoEntries();
+				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				const keys = [...eager.fileTimeInfoEntries.keys()];
 				expect(keys).toContain(path.join(fixtures, "dir", "a"));
@@ -355,7 +359,7 @@ describe("getLazyTimeInfoEntries", () => {
 			const alias = path.join(fixtures, "A");
 			w.watch([file, other, alias], []);
 			testHelper.tick(400, () => {
-				const { fileTimeInfoEntries } = w.getLazyTimeInfoEntries();
+				const { fileTimeInfoEntries } = w.getTimeInfoEntries({ lazy: true });
 				const before = {
 					.../** @type {import("../lib/index").Entry} */ (
 						fileTimeInfoEntries.get(file)
@@ -372,7 +376,7 @@ describe("getLazyTimeInfoEntries", () => {
 					try {
 						// read before a collect corrects the entry of a
 						const aliasEntry = w
-							.getLazyTimeInfoEntries()
+							.getTimeInfoEntries({ lazy: true })
 							.fileTimeInfoEntries.get(alias);
 						expect(aliasEntry).toEqual(
 							collect(w).fileTimeInfoEntries.get(alias),
@@ -408,7 +412,7 @@ describe("getLazyTimeInfoEntries", () => {
 			const file = path.join(fixtures, "a");
 			w.watch([file], []);
 			testHelper.tick(400, () => {
-				const lazy = w.getLazyTimeInfoEntries();
+				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				lazy.fileTimeInfoEntries.set("ignored", null);
 				expect(lazy.fileTimeInfoEntries.get("ignored")).toBeNull();
