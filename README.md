@@ -662,7 +662,7 @@ Returns `{ changes, removals }`, the changes collected since the last `aggregate
 const { changes, removals } = wp.getAggregated();
 ```
 
-### `getTimeInfoEntries()`
+### `getTimeInfoEntries(options?)`
 
 Returns a `Map` from absolute path to time info for every known file and directory, including those inside watched directories that were not listed directly.
 
@@ -678,6 +678,15 @@ Entries appear once the initial scan of the containing directory is done. Right 
 
 - `safeTime`: a point in time before which all changes to the file happened.
 - `timestamp`: the file's `mtime`. Present for files only.
+
+With `{ lazy: true }`, it gives the same two `Map`s as `collectTimeInfoEntries()`, but reads a file entry only when you ask for it with `get` or `has`. Use it when you read a few entries of many: it skips copying all of them. Reading the directory map, `size`, iterating, writing or a file change before you are done copies all entries, as `collectTimeInfoEntries()` does. The maps show the entries of the time of the call and are valid until the next `watch()` or `close()`: call it again after those. A call with no change since the last one gives the same maps.
+
+```js
+const { fileTimeInfoEntries, contextTimeInfoEntries } = wp.getTimeInfoEntries({
+	lazy: true,
+});
+const entry = fileTimeInfoEntries.get(filePath);
+```
 
 ### `collectTimeInfoEntries(fileInfoEntries, directoryInfoEntries)`
 

@@ -268,6 +268,16 @@ describe("Watchpack unit", () => {
 		w.close();
 	});
 
+	it("getTimeInfoEntries gives one Map unless lazy is true", () => {
+		const w = new Watchpack();
+		expect(w.getTimeInfoEntries({ lazy: false })).toBeInstanceOf(Map);
+		const { fileTimeInfoEntries, contextTimeInfoEntries } =
+			w.getTimeInfoEntries({ lazy: true });
+		expect(fileTimeInfoEntries).toBeInstanceOf(Map);
+		expect(contextTimeInfoEntries).toBeInstanceOf(Map);
+		w.close();
+	});
+
 	it("collectTimeInfoEntries populates nothing with no watchers", () => {
 		const w = new Watchpack();
 		const files = new Map();
