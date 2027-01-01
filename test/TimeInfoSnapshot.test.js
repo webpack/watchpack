@@ -1,6 +1,8 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
+const { isDeepStrictEqual } = require("util");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
 
@@ -345,9 +347,18 @@ describe("getLazyTimeInfoEntries", () => {
 							collect(w).fileTimeInfoEntries.get(alias),
 						);
 						// the mtime of b lowers the accuracy that a is collected with
-						expect(collect(w).fileTimeInfoEntries.get(file)).not.toEqual(
-							before,
-						);
+						const after = collect(w).fileTimeInfoEntries;
+						if (isDeepStrictEqual(after.get(file), before)) {
+							throw new Error(
+								`no accuracy drop: ${JSON.stringify({
+									before,
+									a: after.get(file),
+									b: after.get(other),
+									bMtimeMs: fs.statSync(other).mtimeMs,
+									changes: [...changes],
+								})}`,
+							);
+						}
 						expect(fileTimeInfoEntries.get(file)).toEqual(before);
 						w.close();
 						done();
