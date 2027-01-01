@@ -1,5 +1,11 @@
 # watchpack
 
+## 2.9.2
+
+### Patch Changes
+
+- Keep the entries of lazy time info maps after the next `watch()` or `close()`. (by [@alexander-akait](https://github.com/alexander-akait) in [#437](https://github.com/webpack/watchpack/pull/437))
+
 ## 2.9.1
 
 ### Patch Changes
