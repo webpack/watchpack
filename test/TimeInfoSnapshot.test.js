@@ -275,6 +275,139 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 		});
 	});
 
+	it.each([false, 100])(
+		"should release a snapshot of overlapping file and directory watches (poll: %s)",
+		async (poll) => {
+			testHelper.dir("dir");
+			testHelper.dir(path.join("dir", "sub"));
+			testHelper.file(path.join("dir", "sub", "a"));
+			const w = new Watchpack({ poll });
+			const options = {
+				files: [path.join(fixtures, "dir", "sub", "a")],
+				directories: [path.join(fixtures, "dir")],
+			};
+			try {
+				w.watch(options);
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				w.getTimeInfoEntries({ lazy: true });
+				expect(() => w.watch(options)).not.toThrow();
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				w.getTimeInfoEntries({ lazy: true });
+				expect(() => w.close()).not.toThrow();
+			} finally {
+				w.close();
+			}
+		},
+	);
+
+	it.each([false, 100])(
+		"should keep old entries on a change to overlapping watches (poll: %s)",
+		async (poll) => {
+			testHelper.dir("dir");
+			testHelper.dir(path.join("dir", "sub"));
+			const name = path.join("dir", "sub", "a");
+			testHelper.file(name);
+			testHelper.mtime(name, Date.now() - 5000);
+			const file = path.join(fixtures, name);
+			const w = new Watchpack({ poll, aggregateTimeout: 50 });
+			try {
+				w.watch({
+					files: [file],
+					directories: [path.join(fixtures, "dir")],
+					startTime: Date.now(),
+				});
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				const { fileTimeInfoEntries } = w.getTimeInfoEntries({ lazy: true });
+				const before = collect(w).fileTimeInfoEntries.get(file);
+				const changed = new Promise((resolve) => {
+					w.on("aggregated", (changes) => {
+						if (changes.has(file)) resolve(undefined);
+					});
+				});
+				testHelper.file(name);
+				await changed;
+				expect(fileTimeInfoEntries.get(file)).toEqual(before);
+				expect(
+					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries.get(file),
+				).not.toEqual(before);
+			} finally {
+				w.close();
+			}
+		},
+	);
+
+	it.each([false, 100])(
+		"should give current entries after adding disjoint watches (poll: %s)",
+		async (poll) => {
+			for (const dir of ["a", "b", "c"]) {
+				testHelper.dir(dir);
+				testHelper.file(path.join(dir, "file"));
+			}
+			const firstFile = path.join(fixtures, "a", "file");
+			const addedFile = path.join(fixtures, "b", "file");
+			const nestedFile = path.join(fixtures, "c", "file");
+			const w = new Watchpack({ poll });
+			const other = new Watchpack({ poll });
+			try {
+				// Keep both the original and the added directory watchers ready,
+				// so an initial scan or accuracy change cannot invalidate the maps.
+				other.watch([firstFile, addedFile, nestedFile], []);
+				await new Promise((resolve) => {
+					other.once("ready", () => resolve(undefined));
+				});
+				w.watch([firstFile], []);
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				const first = w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries;
+				expect(first.has(firstFile)).toBe(true);
+				expect(first.has(addedFile)).toBe(false);
+				w.add({ files: [firstFile] });
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
+					first,
+				);
+				w.add({ files: [addedFile] });
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				const second = w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries;
+				expect(second).not.toBe(first);
+				expect(first.has(addedFile)).toBe(false);
+				expect(second.has(addedFile)).toBe(true);
+				expect(second.get(addedFile)).toEqual(
+					collect(w).fileTimeInfoEntries.get(addedFile),
+				);
+				w.add({ directories: [path.dirname(nestedFile)] });
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				const third = w.getTimeInfoEntries({ lazy: true });
+				expect(third.fileTimeInfoEntries).not.toBe(second);
+				expect(second.has(nestedFile)).toBe(false);
+				expect(third.fileTimeInfoEntries.has(nestedFile)).toBe(true);
+				const eager = collect(w);
+				expect(sorted(third.fileTimeInfoEntries)).toEqual(
+					sorted(eager.fileTimeInfoEntries),
+				);
+				expect(sorted(third.contextTimeInfoEntries)).toEqual(
+					sorted(eager.contextTimeInfoEntries),
+				);
+			} finally {
+				w.close();
+				other.close();
+			}
+		},
+	);
+
 	it("should give the same maps after a change another Watchpack reads", (done) => {
 		testHelper.dir("dir");
 		testHelper.dir("other");
