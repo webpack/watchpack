@@ -1,5 +1,11 @@
 # watchpack
 
+## 2.9.1
+
+### Patch Changes
+
+- Generate the type declarations with TypeScript 7; they still work with TypeScript 5 and 6. (by [@alexander-akait](https://github.com/alexander-akait) in [#434](https://github.com/webpack/watchpack/pull/434))
+
 ## 2.9.0
 
 ### Minor Changes
