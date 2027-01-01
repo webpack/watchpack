@@ -15,6 +15,7 @@ const root = path.resolve(__dirname, "../types");
 
 const EXPORT_ASSIGNMENT = /^export = (\w+);$/m;
 const TYPE_EXPORT = /^export (type|interface) (\w+)/gm;
+const VALUE_EXPORT = /^export \{ \w+ \};\n/gm;
 
 /**
  * @param {string} directory a directory with declarations
@@ -40,13 +41,16 @@ for (const file of findDeclarations(root)) {
 	if (assignment === null) continue;
 	/** @type {string[]} */
 	const names = [];
-	const result = source.replace(TYPE_EXPORT, (_match, kind, name) => {
-		names.push(name);
-		return `${kind} ${name}`;
-	});
-	if (names.length === 0) continue;
+	const result = source
+		.replace(VALUE_EXPORT, "")
+		.replace(TYPE_EXPORT, (_match, kind, name) => {
+			names.push(name);
+			return `${kind} ${name}`;
+		});
 	fs.writeFileSync(
 		file,
-		`${result}declare namespace ${assignment[1]} {\n\texport { ${names.join(", ")} };\n}\n`,
+		names.length === 0
+			? result
+			: `${result}declare namespace ${assignment[1]} {\n\texport { ${names.join(", ")} };\n}\n`,
 	);
 }
