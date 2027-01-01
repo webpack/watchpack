@@ -1,5 +1,6 @@
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const WatchpackTest = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
@@ -1199,6 +1200,116 @@ describe("Watchpack", () => {
 		});
 	});
 
+	it("should not detect a removal before the start time when a later poll finished at the start time", (done) => {
+		testHelper.file("a");
+		// one options object shares one watcher pool, as webpack does
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {string[]} */
+		const events = [];
+		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		w.on("aggregated", () => events.push("aggregated"));
+		/** @type {jest.SpyInstance | undefined} */
+		let now;
+		testHelper.tick(400, () => {
+			w2.watch([path.join(fixtures, "a")], []);
+			w2.once("remove", () => {
+				// every poll from now on finishes at the start time of `w`
+				const startTime = Date.now() + 100;
+				now = jest.spyOn(Date, "now").mockReturnValue(startTime);
+				testHelper.tick(200, () => {
+					w.watch([path.join(fixtures, "a")], [], startTime);
+					testHelper.tick(300, () => {
+						/** @type {jest.SpyInstance} */ (now).mockRestore();
+						w.close();
+						w2.close();
+						try {
+							expect(events).toEqual([]);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+			testHelper.tick(200, () => testHelper.remove("a"));
+		});
+	});
+
+	it("should detect the removal of a directory after the start time when attaching later", (done) => {
+		testHelper.dir("dir");
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {string[]} */
+		const events = [];
+		w.on("remove", (file, type) => events.push(`remove ${type}`));
+		testHelper.tick(400, () => {
+			w2.watch({ directories: [fixtures] });
+			testHelper.tick(300, () => {
+				const startTime = Date.now();
+				testHelper.remove("dir");
+				// two polls later, so the removal is not the newest scan
+				testHelper.tick(300, () => {
+					w.watch([path.join(fixtures, "dir")], [], startTime);
+					testHelper.tick(300, () => {
+						w.close();
+						w2.close();
+						try {
+							expect(events).toEqual(["remove watch (missing on attach)"]);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+		});
+	});
+
+	it("should detect a removal after the start time when its time was dropped", (done) => {
+		// one more than the removal times a directory watcher keeps
+		const count = 1001;
+		testHelper.dir("dir");
+		for (let i = 0; i < count; i++) {
+			fs.writeFileSync(path.join(fixtures, "dir", `f${i}`), "");
+		}
+		const options = { poll: 50 };
+		const w2 = new WatchpackTest(options);
+		const w = new WatchpackTest(options);
+		/** @type {Set<string>} */
+		const removed = new Set();
+		w.on("remove", (file, type) => {
+			if (type === "watch (missing on attach)") removed.add(file);
+		});
+		const files = Array.from({ length: count }, (_, i) =>
+			path.join(fixtures, "dir", `f${i}`),
+		);
+		testHelper.tick(400, () => {
+			w2.watch({ directories: [path.join(fixtures, "dir")] });
+			testHelper.tick(300, () => {
+				const startTime = Date.now();
+				for (const file of files) fs.unlinkSync(file);
+				testHelper.tick(400, () => {
+					// the scan drops one time, in the order it found the files:
+					// whichever it is, every removal must still be reported
+					w.watch(files, [], startTime);
+					testHelper.tick(300, () => {
+						w.close();
+						w2.close();
+						try {
+							expect(removed.size).toBe(count);
+							done();
+						} catch (err) {
+							done(err);
+						}
+					});
+				});
+			});
+		});
+	});
+
 	it("should not detect a removal before the start time (watched)", (done) => {
 		testHelper.file("a");
 		// one options object shares one watcher pool, as webpack does
@@ -1422,6 +1533,93 @@ describe("Watchpack", () => {
 				expect(changes).toEqual([]);
 				done();
 			});
+		});
+	});
+
+	it("should learn the fs accuracy from the sub-millisecond part of mtime (#295)", (done) => {
+		// as seen on Windows: mtime is a Date, which drops what is below a
+		// millisecond, so a whole second there hides that the mtime is finer
+		const second = Math.floor(Date.now() / 1000) * 1000 - 2000;
+		// replaced by a fresh copy, whose fs accuracy starts at 2000ms
+		let FreshWatchpack = WatchpackTest;
+		/** @type {jest.SpyInstance[]} */
+		const spies = [];
+		testHelper.dir("dir");
+		testHelper.dir(path.join("dir", "sub"));
+		const sub = path.join(fixtures, "dir", "sub");
+		/** @type {string[]} */
+		const calls = [];
+		/**
+		 * @param {string} target target
+		 * @param {import("fs").Stats} stats stats
+		 * @returns {import("fs").Stats} the stats as seen on Windows for `sub`
+		 */
+		const asOnWindows = (target, stats) => {
+			calls.push(target);
+			if (target === sub) {
+				stats.mtime = new Date(second);
+				stats.mtimeMs = second + 0.3535;
+				stats.birthtime = new Date(second);
+				stats.birthtimeMs = second + 0.3535;
+			}
+			return stats;
+		};
+		jest.isolateModules(() => {
+			const freshFs = require("graceful-fs");
+
+			const { lstat, lstatSync } = freshFs;
+			spies.push(
+				jest.spyOn(freshFs, "lstatSync").mockImplementation(
+					/** @type {typeof freshFs.lstatSync} */ (
+						/** @type {unknown} */ (
+							/**
+							 * @param {string} target target
+							 * @returns {import("fs").Stats} stats
+							 */
+							(target) => asOnWindows(target, lstatSync(target))
+						)
+					),
+				),
+				jest.spyOn(freshFs, "lstat").mockImplementation(
+					/** @type {typeof freshFs.lstat} */ (
+						/** @type {unknown} */ (
+							/**
+							 * @param {string} target target
+							 * @param {(err: NodeJS.ErrnoException | null, stats?: import("fs").Stats) => void} callback callback
+							 * @returns {void}
+							 */
+							(target, callback) =>
+								lstat(target, (err, stats) =>
+									callback(err, err ? stats : asOnWindows(target, stats)),
+								)
+						)
+					),
+				),
+			);
+			FreshWatchpack = require("../lib");
+		});
+		const w = new FreshWatchpack({
+			aggregateTimeout: 100,
+		});
+		/** @type {string[]} */
+		const changes = [];
+		w.on("change", (file) => {
+			changes.push(file);
+		});
+		w.watch({
+			directories: [path.join(fixtures, "dir")],
+			startTime: second + 1100,
+		});
+		testHelper.tick(1000, () => {
+			w.close();
+			for (const spy of spies) spy.mockRestore();
+			try {
+				expect(calls).toContain(sub);
+				expect(changes).toEqual([]);
+				done();
+			} catch (err) {
+				done(err);
+			}
 		});
 	});
 

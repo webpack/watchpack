@@ -88,6 +88,7 @@ declare class DirectoryWatcher extends EventEmitter<{
 	initialScanFinished: undefined | number;
 	/** @type {Map<string, number>} */
 	removedTimes: Map<string, number>;
+	droppedRemovalTime: number;
 	/** @type {Map<string, AnyWatcher | Set<AnyWatcher>>} */
 	watchers: Map<string, AnyWatcher | Set<AnyWatcher>>;
 	/** @type {Watcher<FileWatcherEvents> | null} */
@@ -153,7 +154,8 @@ declare class DirectoryWatcher extends EventEmitter<{
 	 */
 	removeFile(itemPath: string, initial: boolean, type: EventType): void;
 	/**
-	 * Remembers when a file was removed, for watchers that attach later.
+	 * Remembers when a file or directory was removed, for watchers that attach
+	 * later.
 	 * @param {string} itemPath an item path
 	 */
 	setRemovedTime(itemPath: string): void;
