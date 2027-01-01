@@ -8,7 +8,7 @@ const path = require("path");
 const writeFileAtomic = require("write-file-atomic");
 
 /** @typedef {import("../../lib/getWatcherManager").DirectoryWatcherOptions} DirectoryWatcherOptions */
-/** @typedef {import("../../lib/getWatcherManager").WatcherManager} WatcherManager */
+/** @typedef {import("../../lib/getWatcherManager").WatcherManagerInstance} WatcherManager */
 
 const watchEventSource = require("../../lib/watchEventSource");
 

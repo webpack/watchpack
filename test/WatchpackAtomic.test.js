@@ -18,7 +18,6 @@ try {
 	// no symlinks here
 }
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 /**
@@ -412,7 +411,7 @@ describe("atomic", () => {
 		// on a case-insensitive file system a directory created as "A" reaches
 		// the watcher of "a" too, but `directories` only holds "A"
 		const { watcher } =
-			/** @type {{ watcher: import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents> }} */ (
+			/** @type {{ watcher: import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents> }} */ (
 				wp.fileWatchers.get(file)
 			);
 		watcher.emit("change", Date.now(), "rename", false, "add", true);

@@ -9,7 +9,6 @@ const TestHelper = require("./helpers/TestHelper");
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 /**
@@ -78,7 +77,7 @@ describe("change kinds", () => {
 	it("tells a file watcher whether the file appeared or changed", async () => {
 		const watcherManager = getWatcherManager({});
 		const watcher =
-			/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents>} */ (
+			/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents>} */ (
 				watcherManager.watchFile(path.join(fixtures, "a"))
 			);
 		/** @type {string[]} */
@@ -203,7 +202,7 @@ describe("whenReady", () => {
 		const entry = closing.directories.get(path.join(fixtures, "x"));
 		expect(typeof entry).toBe("object");
 		// as if the only nested directory were still in its initial scan
-		/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
+		/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
 			entry
 		).directoryWatcher.initialScan = true;
 		/** @type {import("../lib/DirectoryWatcher") | undefined} */
@@ -296,7 +295,7 @@ describe("symlink targets", () => {
 			changed.push(file);
 		});
 		const target =
-			/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents>} */ (
+			/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents>} */ (
 				targetWatcher
 			);
 		target.emit(

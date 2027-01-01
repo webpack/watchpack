@@ -20,7 +20,6 @@ const FORCES_POLLING = Boolean(
 	process.env.WATCHPACK_POLLING && process.env.WATCHPACK_POLLING !== "false",
 );
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 describe("DirectoryWatcher extra coverage", () => {
@@ -446,7 +445,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		let closed = false;
 		dw.directories.set(
 			path.join(fixtures, "d1"),
-			/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
+			/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
 				/** @type {unknown} */ ({
 					close() {
 						closed = true;

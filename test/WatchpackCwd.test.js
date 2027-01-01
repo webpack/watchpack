@@ -17,7 +17,6 @@ try {
 	// symlinks not supported in this environment
 }
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 /**

@@ -1,32 +1,21 @@
-declare namespace _exports {
-	export {
-		EventMap,
-		DirectoryWatcherOptions,
-		DirectoryWatcherEvents,
-		FileWatcherEvents,
-		Watcher,
-	};
-}
-declare function _exports(options: DirectoryWatcherOptions): WatcherManager;
-declare namespace _exports {
-	export { WatcherManager };
-}
-export = _exports;
+export = getWatcherManager;
+import DirectoryWatcher = require("./DirectoryWatcher");
 type EventMap = import("./index").EventMap;
 type DirectoryWatcherOptions =
 	import("./DirectoryWatcher").DirectoryWatcherOptions;
 type DirectoryWatcherEvents =
 	import("./DirectoryWatcher").DirectoryWatcherEvents;
 type FileWatcherEvents = import("./DirectoryWatcher").FileWatcherEvents;
-type Watcher<T extends EventMap> = import("./DirectoryWatcher").Watcher<T>;
+type Watcher<T extends EventMap> =
+	import("./DirectoryWatcher").WatcherInstance<T>;
 declare class WatcherManager {
+	options: DirectoryWatcher.DirectoryWatcherOptions;
+	/** @type {Map<string, DirectoryWatcher>} */
+	directoryWatchers: Map<string, DirectoryWatcher>;
 	/**
 	 * @param {DirectoryWatcherOptions=} options options
 	 */
 	constructor(options?: DirectoryWatcherOptions | undefined);
-	options: DirectoryWatcher.DirectoryWatcherOptions;
-	/** @type {Map<string, DirectoryWatcher>} */
-	directoryWatchers: Map<string, DirectoryWatcher>;
 	/**
 	 * @param {string} directory a directory
 	 * @returns {DirectoryWatcher} a directory watcher
@@ -53,4 +42,20 @@ declare class WatcherManager {
 		depth?: number | undefined,
 	): Watcher<DirectoryWatcherEvents>;
 }
-import DirectoryWatcher = require("./DirectoryWatcher");
+type WatcherManagerInstance = WatcherManager;
+declare function getWatcherManager(
+	options: DirectoryWatcherOptions,
+): WatcherManager;
+declare namespace getWatcherManager {
+	export { WatcherManager };
+}
+declare namespace getWatcherManager {
+	export {
+		EventMap,
+		DirectoryWatcherOptions,
+		DirectoryWatcherEvents,
+		FileWatcherEvents,
+		Watcher,
+		WatcherManagerInstance,
+	};
+}

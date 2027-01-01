@@ -1,11 +1,29 @@
-export function batch(fn: () => void): void;
-export function getNumberOfWatchers(): number;
-export function watch(
+export { Watcher };
+export declare var batch: (fn: () => void) => void;
+export { createHandleChangeEvent };
+export declare var getNumberOfWatchers: () => number;
+export declare var watch: (
 	filePath: string,
 	persistent?: boolean | undefined,
-): Watcher;
+) => Watcher;
+export { watcherLimit };
+import { EventEmitter } from "events";
 export type FSWatcher = import("fs").FSWatcher;
 export type EventType = import("./index").EventType;
+export type EventArguments<T extends import("./index").EventMap> =
+	import("./index").EventArguments<T>;
+declare const watcherLimit: number;
+/**
+ * @param {FSWatcher} watcher watcher
+ * @param {string} filePath a file path
+ * @param {(type: "rename" | "change", filename: string) => void} handleChangeEvent function to handle change
+ * @returns {(type: "rename" | "change", filename: string) => void} handler of change event
+ */
+declare function createHandleChangeEvent(
+	watcher: FSWatcher,
+	filePath: string,
+	handleChangeEvent: (type: "rename" | "change", filename: string) => void,
+): (type: "rename" | "change", filename: string) => void;
 export type WatcherSet = Set<Watcher>;
 export type WatcherEvents = {
 	/**
@@ -28,42 +46,13 @@ export type WatcherEvents = {
  * @property {() => void} rescan rescan event, when events may have been lost
  */
 /**
- * @extends {EventEmitter<{ [K in keyof WatcherEvents]: Parameters<WatcherEvents[K]> }>}
+ * @extends {EventEmitter<EventArguments<WatcherEvents>>}
  */
-export class Watcher extends EventEmitter<{
-	/**
-	 * change event
-	 */
-	change: [
-		eventType: import("./index").EventType,
-		filename?: string | undefined,
-	];
-	/**
-	 * error event
-	 */
-	error: [err: unknown];
-	/**
-	 * rescan event, when events may have been lost
-	 */
-	rescan: [];
-}> {
+declare class Watcher extends EventEmitter<EventArguments<WatcherEvents>> {
+	persistent: boolean;
 	/**
 	 * @param {boolean=} persistent false when the watcher must not keep the process running
 	 */
 	constructor(persistent?: boolean | undefined);
-	persistent: boolean;
 	close(): void;
 }
-/**
- * @param {FSWatcher} watcher watcher
- * @param {string} filePath a file path
- * @param {(type: "rename" | "change", filename: string) => void} handleChangeEvent function to handle change
- * @returns {(type: "rename" | "change", filename: string) => void} handler of change event
- */
-export function createHandleChangeEvent(
-	watcher: FSWatcher,
-	filePath: string,
-	handleChangeEvent: (type: "rename" | "change", filename: string) => void,
-): (type: "rename" | "change", filename: string) => void;
-export const watcherLimit: number;
-import { EventEmitter } from "node:events";

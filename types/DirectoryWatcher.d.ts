@@ -1,4 +1,186 @@
 export = DirectoryWatcher;
+import { EventEmitter } from "events";
+import watchEventSource = require("./watchEventSource");
+type IgnoredFunction = import("./index").IgnoredFunction;
+type EventType = import("./index").EventType;
+type TimeInfoEntries = import("./index").TimeInfoEntries;
+type Entry = import("./index").Entry;
+type ExistenceOnlyTimeEntry = import("./index").ExistenceOnlyTimeEntry;
+type OnlySafeTimeEntry = import("./index").OnlySafeTimeEntry;
+type TimeInfoEntry = import("./TimeInfoSnapshot").TimeInfoEntry;
+type TimeInfoEntryState = import("./TimeInfoSnapshot").TimeInfoEntryState;
+type EventMap = import("./index").EventMap;
+type EventArguments<T extends EventMap> = import("./index").EventArguments<T>;
+type WatcherManager = import("./getWatcherManager").WatcherManagerInstance;
+type EventSourceWatcher = import("./watchEventSource").Watcher;
+/** @typedef {import("./index").IgnoredFunction} IgnoredFunction */
+/** @typedef {import("./index").EventType} EventType */
+/** @typedef {import("./index").TimeInfoEntries} TimeInfoEntries */
+/** @typedef {import("./index").Entry} Entry */
+/** @typedef {import("./index").ExistenceOnlyTimeEntry} ExistenceOnlyTimeEntry */
+/** @typedef {import("./index").OnlySafeTimeEntry} OnlySafeTimeEntry */
+/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntry} TimeInfoEntry */
+/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntryState} TimeInfoEntryState */
+/** @typedef {import("./index").EventMap} EventMap */
+/**
+ * @template {EventMap} T
+ * @typedef {import("./index").EventArguments<T>} EventArguments
+ */
+/** @typedef {import("./getWatcherManager").WatcherManagerInstance} WatcherManager */
+/** @typedef {import("./watchEventSource").Watcher} EventSourceWatcher */
+/** @type {ExistenceOnlyTimeEntry} */
+declare const EXISTANCE_ONLY_TIME_ENTRY: ExistenceOnlyTimeEntry;
+type AnyWatcher = Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
+type FileChangeKind = "add" | "change";
+type ChangeKind = "add" | "add-dir" | "change" | "unlink" | "unlink-dir";
+type FileWatcherEvents = {
+	/**
+	 * initial missing event
+	 */
+	"initial-missing": (type: EventType) => void;
+	/**
+	 * change event, `kind` is "add" when the file appeared, `isDirectory` is true when a directory appeared
+	 */
+	change: (
+		mtime: number,
+		type: EventType,
+		initial: boolean,
+		kind: FileChangeKind,
+		isDirectory?: boolean,
+	) => void;
+	/**
+	 * remove event, `isFile` is true when a file was removed and false for a directory
+	 */
+	remove: (type: EventType, isFile?: boolean) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
+};
+type DirectoryWatcherEvents = {
+	/**
+	 * initial missing event
+	 */
+	"initial-missing": (type: EventType) => void;
+	/**
+	 * change event, `kind` tells an added, changed or removed file or directory
+	 */
+	change: (
+		file: string,
+		mtime: number | null,
+		type: EventType,
+		initial: boolean,
+		kind: ChangeKind,
+	) => void;
+	/**
+	 * remove event
+	 */
+	remove: (type: EventType) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
+};
+type ErrorOwner = {
+	/**
+	 * takes an error, true when a listener took it
+	 */
+	onError: (err: unknown, seen: Set<unknown>, last: number) => boolean;
+};
+/**
+ * @template {EventMap} T
+ * @extends {EventEmitter<EventArguments<T>>}
+ */
+declare class Watcher<T extends EventMap> extends EventEmitter<
+	EventArguments<T>
+> {
+	directoryWatcher: DirectoryWatcher;
+	path: string;
+	givenPath: string;
+	startTime: number | undefined;
+	closed: boolean;
+	attached: boolean;
+	/**
+	 * what it gets reported on attach with start time 0, until then: the
+	 * scan that is reporting one of them right now does not report it again
+	 * @type {Set<string> | undefined}
+	 */
+	knownOnAttach: Set<string> | undefined;
+	initialMissingOnAttach: boolean;
+	seq: number;
+	depth: number;
+	/**
+	 * whom the listeners of this watcher forward events to, so that they
+	 * can be shared functions rather than closures per watcher
+	 * @type {unknown}
+	 */
+	owner: unknown;
+	/**
+	 * @param {DirectoryWatcher} directoryWatcher a directory watcher
+	 * @param {string} target a target to watch
+	 * @param {number=} startTime start time
+	 */
+	constructor(
+		directoryWatcher: DirectoryWatcher,
+		target: string,
+		startTime?: number | undefined,
+	);
+	/**
+	 * @param {number} mtime mtime
+	 * @param {boolean} initial true when initial, otherwise false
+	 * @returns {boolean} true of start time less than mtile, otherwise false
+	 */
+	checkStartTime(mtime: number, initial: boolean): boolean;
+	close(): void;
+}
+type InitialScanRemoved = Set<string>;
+type SymlinkScope = {
+	/**
+	 * the link that follows each real path
+	 */
+	owners: Map<string, string>;
+	/**
+	 * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
+	 */
+	waiting: Map<string, Map<string, DirectoryWatcher>>;
+};
+type WatchpackEvents = {
+	/**
+	 * change event
+	 */
+	change: (
+		target: string,
+		mtime: string,
+		type: EventType,
+		initial: boolean,
+	) => void;
+	/**
+	 * closed event
+	 */
+	closed: () => void;
+};
+type DirectoryWatcherOptions = {
+	/**
+	 * true when need to resolve symlinks and watch symlink and real file, otherwise false
+	 */
+	followSymlinks?: boolean | undefined;
+	/**
+	 * ignore some files from watching (glob pattern or regexp)
+	 */
+	ignored?: IgnoredFunction | undefined;
+	/**
+	 * true when need to enable polling mode for watching, otherwise false
+	 */
+	poll?: (number | boolean) | undefined;
+	/**
+	 * false to report errors for entries that cannot be read for lack of permission
+	 */
+	ignorePermissionErrors?: boolean | undefined;
+	/**
+	 * false when watching must not keep the process running, otherwise true
+	 */
+	persistent?: boolean | undefined;
+};
 /**
  * @typedef {object} SymlinkScope
  * @property {Map<string, string>} owners the link that follows each real path
@@ -18,34 +200,13 @@ export = DirectoryWatcher;
  * @property {boolean=} persistent false when watching must not keep the process running, otherwise true
  */
 /**
- * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
+ * @extends {EventEmitter<EventArguments<WatchpackEvents>>}
  */
-declare class DirectoryWatcher extends EventEmitter<{
-	/**
-	 * change event
-	 */
-	change: [
-		target: string,
-		mtime: string,
-		type: import("./index").EventType,
-		initial: boolean,
-	];
-	/**
-	 * closed event
-	 */
-	closed: [];
-}> {
-	/**
-	 * @param {WatcherManager} watcherManager a watcher manager
-	 * @param {string} directoryPath directory path
-	 * @param {DirectoryWatcherOptions=} options options
-	 */
-	constructor(
-		watcherManager: WatcherManager,
-		directoryPath: string,
-		options?: DirectoryWatcherOptions | undefined,
-	);
-	watcherManager: import("./getWatcherManager").WatcherManager;
+declare class DirectoryWatcher extends EventEmitter<
+	EventArguments<WatchpackEvents>
+> {
+	/** @type {WatcherManager} */
+	watcherManager: WatcherManager;
 	options: DirectoryWatcherOptions;
 	reportPermissionErrors: boolean;
 	path: string;
@@ -117,8 +278,18 @@ declare class DirectoryWatcher extends EventEmitter<{
 	_removals: number;
 	/** @type {Map<string, NodeJS.ErrnoException> | undefined} */
 	_permissionErrors: Map<string, NodeJS.ErrnoException> | undefined;
-	createWatcher(): void;
 	watcher: watchEventSource.Watcher | null | undefined;
+	/**
+	 * @param {WatcherManager} watcherManager a watcher manager
+	 * @param {string} directoryPath directory path
+	 * @param {DirectoryWatcherOptions=} options options
+	 */
+	constructor(
+		watcherManager: WatcherManager,
+		directoryPath: string,
+		options?: DirectoryWatcherOptions | undefined,
+	);
+	createWatcher(): void;
 	/**
 	 * @template {(watcher: Watcher<EventMap>) => void} T
 	 * @param {string} path path
@@ -595,10 +766,12 @@ declare class DirectoryWatcher extends EventEmitter<{
 	close(): void;
 }
 declare namespace DirectoryWatcher {
+	export { EXISTANCE_ONLY_TIME_ENTRY };
+	export { Watcher };
+}
+type WatcherInstance<T extends EventMap> = Watcher<T>;
+declare namespace DirectoryWatcher {
 	export {
-		EXISTANCE_ONLY_TIME_ENTRY,
-		Watcher,
-		AnyWatcher,
 		IgnoredFunction,
 		EventType,
 		TimeInfoEntries,
@@ -608,8 +781,10 @@ declare namespace DirectoryWatcher {
 		TimeInfoEntry,
 		TimeInfoEntryState,
 		EventMap,
+		EventArguments,
 		WatcherManager,
 		EventSourceWatcher,
+		AnyWatcher,
 		FileChangeKind,
 		ChangeKind,
 		FileWatcherEvents,
@@ -619,182 +794,6 @@ declare namespace DirectoryWatcher {
 		SymlinkScope,
 		WatchpackEvents,
 		DirectoryWatcherOptions,
+		WatcherInstance,
 	};
 }
-import { EventEmitter } from "node:events";
-/**
- * @template {EventMap} T
- * @extends {EventEmitter<{ [K in keyof T]: Parameters<T[K]> }>}
- */
-declare class Watcher<T extends EventMap> extends EventEmitter<{
-	[K in keyof T]: Parameters<T[K]>;
-}> {
-	/**
-	 * @param {DirectoryWatcher} directoryWatcher a directory watcher
-	 * @param {string} target a target to watch
-	 * @param {number=} startTime start time
-	 */
-	constructor(
-		directoryWatcher: DirectoryWatcher,
-		target: string,
-		startTime?: number | undefined,
-	);
-	directoryWatcher: DirectoryWatcher;
-	path: string;
-	givenPath: string;
-	startTime: number | undefined;
-	closed: boolean;
-	attached: boolean;
-	/**
-	 * what it gets reported on attach with start time 0, until then: the
-	 * scan that is reporting one of them right now does not report it again
-	 * @type {Set<string> | undefined}
-	 */
-	knownOnAttach: Set<string> | undefined;
-	initialMissingOnAttach: boolean;
-	seq: number;
-	depth: number;
-	/**
-	 * whom the listeners of this watcher forward events to, so that they
-	 * can be shared functions rather than closures per watcher
-	 * @type {unknown}
-	 */
-	owner: unknown;
-	/**
-	 * @param {number} mtime mtime
-	 * @param {boolean} initial true when initial, otherwise false
-	 * @returns {boolean} true of start time less than mtile, otherwise false
-	 */
-	checkStartTime(mtime: number, initial: boolean): boolean;
-	close(): void;
-}
-import watchEventSource = require("./watchEventSource");
-/** @typedef {import("./index").IgnoredFunction} IgnoredFunction */
-/** @typedef {import("./index").EventType} EventType */
-/** @typedef {import("./index").TimeInfoEntries} TimeInfoEntries */
-/** @typedef {import("./index").Entry} Entry */
-/** @typedef {import("./index").ExistenceOnlyTimeEntry} ExistenceOnlyTimeEntry */
-/** @typedef {import("./index").OnlySafeTimeEntry} OnlySafeTimeEntry */
-/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntry} TimeInfoEntry */
-/** @typedef {import("./TimeInfoSnapshot").TimeInfoEntryState} TimeInfoEntryState */
-/** @typedef {import("./index").EventMap} EventMap */
-/** @typedef {import("./getWatcherManager").WatcherManager} WatcherManager */
-/** @typedef {import("./watchEventSource").Watcher} EventSourceWatcher */
-/** @type {ExistenceOnlyTimeEntry} */
-declare const EXISTANCE_ONLY_TIME_ENTRY: ExistenceOnlyTimeEntry;
-type AnyWatcher = Watcher<DirectoryWatcherEvents> | Watcher<FileWatcherEvents>;
-type IgnoredFunction = import("./index").IgnoredFunction;
-type EventType = import("./index").EventType;
-type TimeInfoEntries = import("./index").TimeInfoEntries;
-type Entry = import("./index").Entry;
-type ExistenceOnlyTimeEntry = import("./index").ExistenceOnlyTimeEntry;
-type OnlySafeTimeEntry = import("./index").OnlySafeTimeEntry;
-type TimeInfoEntry = import("./TimeInfoSnapshot").TimeInfoEntry;
-type TimeInfoEntryState = import("./TimeInfoSnapshot").TimeInfoEntryState;
-type EventMap = import("./index").EventMap;
-type WatcherManager = import("./getWatcherManager").WatcherManager;
-type EventSourceWatcher = import("./watchEventSource").Watcher;
-type FileChangeKind = "add" | "change";
-type ChangeKind = "add" | "add-dir" | "change" | "unlink" | "unlink-dir";
-type FileWatcherEvents = {
-	/**
-	 * initial missing event
-	 */
-	"initial-missing": (type: EventType) => void;
-	/**
-	 * change event, `kind` is "add" when the file appeared, `isDirectory` is true when a directory appeared
-	 */
-	change: (
-		mtime: number,
-		type: EventType,
-		initial: boolean,
-		kind: FileChangeKind,
-		isDirectory?: boolean,
-	) => void;
-	/**
-	 * remove event, `isFile` is true when a file was removed and false for a directory
-	 */
-	remove: (type: EventType, isFile?: boolean) => void;
-	/**
-	 * closed event
-	 */
-	closed: () => void;
-};
-type DirectoryWatcherEvents = {
-	/**
-	 * initial missing event
-	 */
-	"initial-missing": (type: EventType) => void;
-	/**
-	 * change event, `kind` tells an added, changed or removed file or directory
-	 */
-	change: (
-		file: string,
-		mtime: number | null,
-		type: EventType,
-		initial: boolean,
-		kind: ChangeKind,
-	) => void;
-	/**
-	 * remove event
-	 */
-	remove: (type: EventType) => void;
-	/**
-	 * closed event
-	 */
-	closed: () => void;
-};
-type ErrorOwner = {
-	/**
-	 * takes an error, true when a listener took it
-	 */
-	onError: (err: unknown, seen: Set<unknown>, last: number) => boolean;
-};
-type InitialScanRemoved = Set<string>;
-type SymlinkScope = {
-	/**
-	 * the link that follows each real path
-	 */
-	owners: Map<string, string>;
-	/**
-	 * other links to each followed real path, with the directory watcher they are in, to follow one when the owner goes
-	 */
-	waiting: Map<string, Map<string, DirectoryWatcher>>;
-};
-type WatchpackEvents = {
-	/**
-	 * change event
-	 */
-	change: (
-		target: string,
-		mtime: string,
-		type: EventType,
-		initial: boolean,
-	) => void;
-	/**
-	 * closed event
-	 */
-	closed: () => void;
-};
-type DirectoryWatcherOptions = {
-	/**
-	 * true when need to resolve symlinks and watch symlink and real file, otherwise false
-	 */
-	followSymlinks?: boolean | undefined;
-	/**
-	 * ignore some files from watching (glob pattern or regexp)
-	 */
-	ignored?: IgnoredFunction | undefined;
-	/**
-	 * true when need to enable polling mode for watching, otherwise false
-	 */
-	poll?: (number | boolean) | undefined;
-	/**
-	 * false to report errors for entries that cannot be read for lack of permission
-	 */
-	ignorePermissionErrors?: boolean | undefined;
-	/**
-	 * false when watching must not keep the process running, otherwise true
-	 */
-	persistent?: boolean | undefined;
-};
