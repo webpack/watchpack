@@ -11,7 +11,6 @@ const testHelper = new TestHelper(fixtures);
 /** @typedef {import("../lib/index").Entry} Entry */
 /** @typedef {import("../lib/index").Changes} Changes */
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(10000);
 
 describe("Watchpack", () => {

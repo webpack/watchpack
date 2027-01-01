@@ -9,7 +9,6 @@ const TestHelper = require("./helpers/TestHelper");
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 /**

@@ -15,7 +15,6 @@ const IS_WIN = require("os").platform() === "win32";
 
 const SUPPORTS_RECURSIVE_WATCHING = IS_OSX || IS_WIN;
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 describe("Assumption", () => {

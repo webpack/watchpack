@@ -22,7 +22,6 @@ try {
 	// no symlinks here
 }
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(20000);
 
 /**

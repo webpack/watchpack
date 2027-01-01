@@ -39,7 +39,6 @@ function getDirectoryWatcher(directoryPath, options) {
 	return directoryWatcher;
 }
 
-// eslint-disable-next-line jest/no-confusing-set-timeout
 jest.setTimeout(10000);
 
 describe("DirectoryWatcher", () => {
