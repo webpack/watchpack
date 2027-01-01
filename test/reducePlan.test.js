@@ -1,7 +1,9 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const reducePlan = require("../lib/reducePlan");
+const { describe, it } = require("./helpers/runner");
 
 const { sep } = path;
 const root = path.resolve(sep);
@@ -9,7 +11,7 @@ const root = path.resolve(sep);
 describe("reducePlan", () => {
 	it("should return an empty plan when input is empty", () => {
 		const result = reducePlan(new Map(), 10);
-		expect(result.size).toBe(0);
+		assert.strictEqual(result.size, 0);
 	});
 
 	it("should not reduce when count is at or below limit", () => {
@@ -19,12 +21,12 @@ describe("reducePlan", () => {
 		]);
 		const result = reducePlan(plan, 10);
 		// Both entries remain as separate groups
-		expect(result.size).toBe(2);
+		assert.strictEqual(result.size, 2);
 		const first =
 			/** @type {Map<string, string>} */
 			(result.get(path.join(root, "a", "b")));
-		expect(first).toBeInstanceOf(Map);
-		expect(first.get("v1")).toBe(path.join(root, "a", "b"));
+		assert.ok(first instanceof Map);
+		assert.strictEqual(first.get("v1"), path.join(root, "a", "b"));
 	});
 
 	it("should merge child entries under a common parent when over the limit", () => {
@@ -34,12 +36,13 @@ describe("reducePlan", () => {
 		}
 		const result = reducePlan(plan, 1);
 		// A single merged plan with the parent as root
-		expect(result.size).toBe(1);
+		assert.strictEqual(result.size, 1);
 		const [[rootTarget, entryMap]] = [...result];
-		expect(rootTarget).toBe(path.join(root, "parent"));
-		expect(entryMap.size).toBe(20);
+		assert.strictEqual(rootTarget, path.join(root, "parent"));
+		assert.strictEqual(entryMap.size, 20);
 		for (let i = 0; i < 20; i++) {
-			expect(entryMap.get(`v${i}`)).toBe(
+			assert.strictEqual(
+				entryMap.get(`v${i}`),
 				path.join(root, "parent", `child${i}`),
 			);
 		}
@@ -51,9 +54,9 @@ describe("reducePlan", () => {
 		plan.set(path.join(root, "p", "b"), "v3");
 		plan.set(path.join(root, "p", "c"), "v4");
 		const result = reducePlan(plan, 1);
-		expect(result.size).toBe(1);
+		assert.strictEqual(result.size, 1);
 		const [entryMap] = [...result.values()];
-		expect(entryMap.size).toBe(4);
+		assert.strictEqual(entryMap.size, 4);
 	});
 
 	it("should merge partially when limit allows keeping some entries separate", () => {
@@ -65,12 +68,12 @@ describe("reducePlan", () => {
 		plan.set(path.join(root, "sub2", "b"), "b2");
 		const result = reducePlan(plan, 2);
 		// Should merge each subtree into one
-		expect(result.size).toBeGreaterThanOrEqual(1);
+		assert.ok(result.size >= 1);
 		let total = 0;
 		for (const entryMap of result.values()) {
 			total += entryMap.size;
 		}
-		expect(total).toBe(4);
+		assert.strictEqual(total, 4);
 	});
 
 	it("should skip a single-child node with no value when selecting merges", () => {
@@ -85,7 +88,7 @@ describe("reducePlan", () => {
 		for (const entryMap of result.values()) {
 			total += entryMap.size;
 		}
-		expect(total).toBe(3);
+		assert.strictEqual(total, 3);
 	});
 
 	it("should reduce with deep nesting", () => {
@@ -95,6 +98,6 @@ describe("reducePlan", () => {
 		}
 		const result = reducePlan(plan, 1);
 		const [entryMap] = [...result.values()];
-		expect(entryMap.size).toBe(6);
+		assert.strictEqual(entryMap.size, 6);
 	});
 });

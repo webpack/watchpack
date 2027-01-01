@@ -1,13 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -96,7 +104,7 @@ describe("Watchpack add, remove and getWatched", () => {
 			missing: [abs("later"), abs("ignored")],
 		});
 		await isReady;
-		expect(watched(wp)).toEqual({
+		assert.deepStrictEqual(watched(wp), {
 			files: ["a"],
 			directories: ["dir"],
 			missing: ["later"],
@@ -104,9 +112,9 @@ describe("Watchpack add, remove and getWatched", () => {
 		const fileWatcher = wp.fileWatchers.get(abs("a"));
 		const directoryWatcher = wp.directoryWatchers.get(abs("dir"));
 		wp.watch(wp.getWatched());
-		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
-		expect(wp.directoryWatchers.get(abs("dir"))).toBe(directoryWatcher);
-		expect(watched(wp)).toEqual({
+		assert.strictEqual(wp.fileWatchers.get(abs("a")), fileWatcher);
+		assert.strictEqual(wp.directoryWatchers.get(abs("dir")), directoryWatcher);
+		assert.deepStrictEqual(watched(wp), {
 			files: ["a"],
 			directories: ["dir"],
 			missing: ["later"],
@@ -127,10 +135,10 @@ describe("Watchpack add, remove and getWatched", () => {
 		const fileWatcher = wp.fileWatchers.get(abs("a"));
 		isReady = ready(wp);
 		// each plain path is watched as what it is
-		expect(wp.add([abs("b"), abs("dir"), abs("later")])).toBe(wp);
+		assert.strictEqual(wp.add([abs("b"), abs("dir"), abs("later")]), wp);
 		await isReady;
-		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
-		expect(watched(wp)).toEqual({
+		assert.strictEqual(wp.fileWatchers.get(abs("a")), fileWatcher);
+		assert.deepStrictEqual(watched(wp), {
 			files: ["a", "b"],
 			directories: ["dir"],
 			missing: ["later"],
@@ -140,7 +148,8 @@ describe("Watchpack add, remove and getWatched", () => {
 		testHelper.file("later");
 		testHelper.file("a");
 		await waitFor(() => changes.length >= 4);
-		expect([...new Set(changes)].sort()).toEqual(
+		assert.deepStrictEqual(
+			[...new Set(changes)].sort(),
 			["a", "b", path.join("dir", "c"), "later"].sort(),
 		);
 		wp.close();
@@ -154,10 +163,11 @@ describe("Watchpack add, remove and getWatched", () => {
 		await isReady;
 		const fileWatcher = wp.fileWatchers.get(abs("a"));
 		wp.add({ files: [abs("a")] });
-		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
-		expect(
+		assert.strictEqual(wp.fileWatchers.get(abs("a")), fileWatcher);
+		assert.deepStrictEqual(
 			/** @type {NonNullable<typeof fileWatcher>} */ (fileWatcher).files,
-		).toEqual([abs("a")]);
+			[abs("a")],
+		);
 		wp.close();
 	});
 
@@ -174,7 +184,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		await tick(1000);
 		wp.add({ files: [abs("b")] });
 		await waitFor(() => changes.includes("b"));
-		expect(changes).toEqual(["b"]);
+		assert.deepStrictEqual(changes, ["b"]);
 		wp.close();
 	});
 
@@ -191,7 +201,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.add(abs("b"), { startTime: 0 });
 		await isReady;
 		await waitFor(() => changes.includes("b"));
-		expect(changes).toEqual(["b"]);
+		assert.deepStrictEqual(changes, ["b"]);
 		wp.close();
 	});
 
@@ -205,7 +215,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		await isReady;
 		testHelper.file("a");
 		await waitFor(() => changes.includes("a"));
-		expect(changes).toContain("a");
+		assert.ok(changes.includes("a"));
 		wp.close();
 	});
 
@@ -215,11 +225,19 @@ describe("Watchpack add, remove and getWatched", () => {
 		const isReady = ready(wp);
 		wp.watch({ missing: [abs("a")] });
 		await isReady;
-		expect(watched(wp).missing).toEqual(["a"]);
+		assert.deepStrictEqual(watched(wp).missing, ["a"]);
 		wp.add({ files: [abs("a")] });
-		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
+		assert.deepStrictEqual(watched(wp), {
+			files: ["a"],
+			directories: [],
+			missing: [],
+		});
 		wp.add({ missing: [abs("a")] });
-		expect(watched(wp)).toEqual({ files: [], directories: [], missing: ["a"] });
+		assert.deepStrictEqual(watched(wp), {
+			files: [],
+			directories: [],
+			missing: ["a"],
+		});
 		wp.close();
 	});
 
@@ -239,10 +257,14 @@ describe("Watchpack add, remove and getWatched", () => {
 		await isReady;
 		const fileWatcher = wp.fileWatchers.get(abs("a"));
 		// whatever they are watched as, and a path not watched is left alone
-		expect(wp.remove([abs("b"), abs("dir"), abs("other")])).toBe(wp);
+		assert.strictEqual(wp.remove([abs("b"), abs("dir"), abs("other")]), wp);
 		wp.remove({ missing: [abs("later")] });
-		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
-		expect(wp.fileWatchers.get(abs("a"))).toBe(fileWatcher);
+		assert.deepStrictEqual(watched(wp), {
+			files: ["a"],
+			directories: [],
+			missing: [],
+		});
+		assert.strictEqual(wp.fileWatchers.get(abs("a")), fileWatcher);
 		testHelper.file("b");
 		testHelper.file(path.join("dir", "c"));
 		testHelper.file("later");
@@ -250,7 +272,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		testHelper.file("a");
 		await waitFor(() => changes.includes("a"));
 		await tick(500);
-		expect(changes).toEqual(["a"]);
+		assert.deepStrictEqual(changes, ["a"]);
 		wp.close();
 	});
 
@@ -261,9 +283,9 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.watch({ directories: [abs("dir")], files: [abs("dir")] });
 		await isReady;
 		wp.remove({ files: [abs("dir")] });
-		expect(watched(wp).directories).toEqual([]);
+		assert.deepStrictEqual(watched(wp).directories, []);
 		wp.add({ directories: [abs("dir")] });
-		expect(watched(wp).directories).toEqual(["dir"]);
+		assert.deepStrictEqual(watched(wp).directories, ["dir"]);
 		wp.close();
 	});
 
@@ -280,7 +302,11 @@ describe("Watchpack add, remove and getWatched", () => {
 			yield abs("a");
 		}
 		wp.add({ files: files() });
-		expect(watched(wp)).toEqual({ files: ["a"], directories: [], missing: [] });
+		assert.deepStrictEqual(watched(wp), {
+			files: ["a"],
+			directories: [],
+			missing: [],
+		});
 		wp.close();
 	});
 
@@ -290,14 +316,14 @@ describe("Watchpack add, remove and getWatched", () => {
 		const isReady = ready(wp);
 		wp.watch({ files: [abs("dir")], directories: [abs("dir")] });
 		await isReady;
-		expect(watched(wp)).toEqual({
+		assert.deepStrictEqual(watched(wp), {
 			files: ["dir"],
 			directories: ["dir"],
 			missing: [],
 		});
 		const fileWatcher = wp.fileWatchers.get(abs("dir"));
 		wp.watch(wp.getWatched());
-		expect(wp.fileWatchers.get(abs("dir"))).toBe(fileWatcher);
+		assert.strictEqual(wp.fileWatchers.get(abs("dir")), fileWatcher);
 		wp.close();
 	});
 
@@ -308,7 +334,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		const isReady = ready(wp);
 		wp.watch({ directories: [abs("link")] });
 		await isReady;
-		expect(watched(wp)).toEqual({
+		assert.deepStrictEqual(watched(wp), {
 			files: [],
 			directories: ["link"],
 			missing: [],
@@ -328,9 +354,9 @@ describe("Watchpack add, remove and getWatched", () => {
 		testHelper.symlinkDir("link", "b");
 		// the watchers of the old target stay: add() keeps what is watched
 		wp.add({ directories: [abs("link")] });
-		expect(wp.directoryWatchers.has(abs("a"))).toBe(true);
-		expect(wp.directoryWatchers.has(abs("b"))).toBe(true);
-		expect(watched(wp)).toEqual({
+		assert.strictEqual(wp.directoryWatchers.has(abs("a")), true);
+		assert.strictEqual(wp.directoryWatchers.has(abs("b")), true);
+		assert.deepStrictEqual(watched(wp), {
 			files: ["link"],
 			directories: ["link"],
 			missing: [],
@@ -356,7 +382,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		await waitFor(() => changes.includes("link"));
 		await tick(500);
 		// not again for the path that reported it already
-		expect(changes).toEqual(["link"]);
+		assert.deepStrictEqual(changes, ["link"]);
 		wp.close();
 	});
 
@@ -376,7 +402,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.add({ files: [abs("a")], startTime: 0 });
 		await waitFor(() => changes.includes("a"));
 		await tick(500);
-		expect(changes).toEqual(["a"]);
+		assert.deepStrictEqual(changes, ["a"]);
 		wp.close();
 	});
 
@@ -399,7 +425,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		// added again, with a start time after the change
 		wp.add({ files: [abs("link")], startTime: Date.now() + 10000 });
 		await tick(1000);
-		expect(changes).toEqual([]);
+		assert.deepStrictEqual(changes, []);
 		wp.close();
 	});
 
@@ -423,7 +449,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		});
 		wp.add({ directories: [abs("dir")], startTime: 0 });
 		await tick(1000);
-		expect(changes).toHaveLength(1);
+		assert.strictEqual(changes.length, 1);
 		wp.close();
 	});
 
@@ -444,7 +470,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.add({ files: [abs("link")], startTime });
 		wp.watch({ ...wp.getWatched(), startTime });
 		await waitFor(() => changes.includes("link"));
-		expect(changes).toEqual(["link"]);
+		assert.deepStrictEqual(changes, ["link"]);
 		wp.close();
 	});
 
@@ -468,7 +494,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.add({ directories: [abs("dir")], startTime: 0 });
 		wp.watch({ ...wp.getWatched(), startTime });
 		await waitFor(() => changes.includes("dir"));
-		expect(changes).toContain("dir");
+		assert.ok(changes.includes("dir"));
 		wp.close();
 	});
 
@@ -491,7 +517,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		// added again, with a start time after the change
 		wp.add({ files: [abs("link")], startTime: Date.now() + 10000 });
 		await tick(1000);
-		expect(changes).toEqual([]);
+		assert.deepStrictEqual(changes, []);
 		wp.close();
 	});
 
@@ -516,7 +542,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		});
 		wp.add({ files: [abs("b"), abs("c")], startTime });
 		await tick(1000);
-		expect(changes.filter((name) => name !== "a")).toHaveLength(1);
+		assert.strictEqual(changes.filter((name) => name !== "a").length, 1);
 		wp.close();
 	});
 
@@ -538,7 +564,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		changes.length = 0;
 		wp.add({ files: [abs("b")], startTime });
 		await waitFor(() => changes.includes("b"));
-		expect(changes).toEqual(["b"]);
+		assert.deepStrictEqual(changes, ["b"]);
 		wp.close();
 	});
 
@@ -565,7 +591,7 @@ describe("Watchpack add, remove and getWatched", () => {
 		});
 		wp.add({ directories: [abs("dir")], startTime: 0 });
 		await tick(1000);
-		expect(changes).toHaveLength(1);
+		assert.strictEqual(changes.length, 1);
 		wp.close();
 	});
 
@@ -577,13 +603,13 @@ describe("Watchpack add, remove and getWatched", () => {
 		wp.watch(["a"]);
 		wp.add(["dir", "later"]);
 		await isReady;
-		expect(wp.getWatched()).toEqual({
+		assert.deepStrictEqual(wp.getWatched(), {
 			files: ["a"],
 			directories: ["dir"],
 			missing: ["later"],
 		});
 		wp.remove("dir");
-		expect(wp.getWatched().directories).toEqual([]);
+		assert.deepStrictEqual(wp.getWatched().directories, []);
 		wp.close();
 	});
 });

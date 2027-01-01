@@ -1,6 +1,8 @@
 "use strict";
 
+const assert = require("assert");
 const globToRegExp = require("../lib/util/globToRegExp");
+const { describe, it } = require("./helpers/runner");
 
 /**
  * @param {string} glob glob pattern
@@ -11,7 +13,7 @@ const compile = (glob) => new RegExp(`^${globToRegExp(glob)}$`);
 describe("globToRegExp", () => {
 	it("should throw for a glob that is not a string", () => {
 		const notAString = /** @type {string} */ (/** @type {unknown} */ (1));
-		expect(() => globToRegExp(notAString)).toThrow(TypeError);
+		assert.throws(() => globToRegExp(notAString), TypeError);
 	});
 
 	it("should translate common globs as before", () => {
@@ -27,7 +29,7 @@ describe("globToRegExp", () => {
 			["(x).js", "\\(x\\)\\.js"],
 		];
 		for (const [glob, source] of cases) {
-			expect(globToRegExp(glob)).toBe(source);
+			assert.strictEqual(globToRegExp(glob), source);
 		}
 	});
 
@@ -55,8 +57,8 @@ describe("globToRegExp", () => {
 		];
 		for (const [glob, matching, others] of cases) {
 			const regexp = compile(glob);
-			for (const path of matching) expect(regexp.test(path)).toBe(true);
-			for (const path of others) expect(regexp.test(path)).toBe(false);
+			for (const path of matching) assert.strictEqual(regexp.test(path), true);
+			for (const path of others) assert.strictEqual(regexp.test(path), false);
 		}
 	});
 
@@ -75,7 +77,7 @@ describe("globToRegExp", () => {
 			["\\*.js", "\\a.js"],
 		];
 		for (const [glob, path] of cases) {
-			expect(compile(glob).test(path)).toBe(true);
+			assert.strictEqual(compile(glob).test(path), true);
 		}
 	});
 
@@ -102,8 +104,8 @@ describe("globToRegExp", () => {
 			["[\\s-\\w].js", "-.js"],
 		];
 		for (const [glob, path] of read) {
-			expect(globToRegExp(glob)).not.toContain("\\[");
-			expect(compile(glob).test(path)).toBe(true);
+			assert.ok(!globToRegExp(glob).includes("\\["));
+			assert.strictEqual(compile(glob).test(path), true);
 		}
 		/** @type {string[]} */
 		const literal = [
@@ -119,7 +121,7 @@ describe("globToRegExp", () => {
 			"[abc",
 		];
 		for (const glob of literal) {
-			expect(compile(glob).test(glob)).toBe(true);
+			assert.strictEqual(compile(glob).test(glob), true);
 		}
 	});
 
@@ -127,12 +129,12 @@ describe("globToRegExp", () => {
 		const deep = `${"d/".repeat(20)}file.css`;
 		const regexp = compile(`${"**/".repeat(14)}*.js`);
 		const start = Date.now();
-		expect(regexp.test(deep)).toBe(false);
-		expect(Date.now() - start).toBeLessThan(1000);
+		assert.strictEqual(regexp.test(deep), false);
+		assert.ok(Date.now() - start < 1000);
 
 		const interleaved = compile(`${"**/d/".repeat(4)}**/*.js`);
 		const startInterleaved = Date.now();
-		expect(interleaved.test(deep)).toBe(false);
-		expect(Date.now() - startInterleaved).toBeLessThan(1000);
+		assert.strictEqual(interleaved.test(deep), false);
+		assert.ok(Date.now() - startInterleaved < 1000);
 	});
 });

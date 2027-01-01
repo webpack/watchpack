@@ -1,13 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -75,7 +83,7 @@ describe("ignoreInitial", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -90,7 +98,8 @@ describe("ignoreInitial", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir"), path.join(fixtures, "file")]);
 		await isReady;
-		expect(events.sort()).toEqual(
+		assert.deepStrictEqual(
+			events.sort(),
 			[
 				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
@@ -109,7 +118,7 @@ describe("ignoreInitial", () => {
 		const isReady = ready(wp);
 		wp.watch({ directories: [path.join(fixtures, "empty")] });
 		await isReady;
-		expect(events).toEqual(["add-dir empty"]);
+		assert.deepStrictEqual(events, ["add-dir empty"]);
 		wp.close();
 	});
 
@@ -130,7 +139,10 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual(["add-dir dir", `add ${path.join("dir", "a")}`]);
+		assert.deepStrictEqual(events, [
+			"add-dir dir",
+			`add ${path.join("dir", "a")}`,
+		]);
 		wp1.close();
 		wp2.close();
 	});
@@ -141,7 +153,7 @@ describe("ignoreInitial", () => {
 		const isReady = ready(wp);
 		wp.watch({ directories: [path.join(fixtures, "missing")] });
 		await isReady;
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -153,7 +165,7 @@ describe("ignoreInitial", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")], { startTime: Date.now() + 10000 });
 		await isReady;
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -168,12 +180,18 @@ describe("ignoreInitial", () => {
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
 		// the watched directory itself first, as chokidar reports it
-		expect(events).toEqual(["add-dir dir", `add ${path.join("dir", "a")}`]);
+		assert.deepStrictEqual(events, [
+			"add-dir dir",
+			`add ${path.join("dir", "a")}`,
+		]);
 		events.length = 0;
 		isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir"), path.join(fixtures, "other")]);
 		await isReady;
-		expect(events).toEqual(["add-dir other", `add ${path.join("other", "b")}`]);
+		assert.deepStrictEqual(events, [
+			"add-dir other",
+			`add ${path.join("other", "b")}`,
+		]);
 		wp.close();
 	});
 
@@ -186,14 +204,14 @@ describe("ignoreInitial", () => {
 		let isReady = ready(wp);
 		wp.watch({ files: [path.join(fixtures, "dir", "a")] });
 		await isReady;
-		expect(events).toEqual([`add ${path.join("dir", "a")}`]);
+		assert.deepStrictEqual(events, [`add ${path.join("dir", "a")}`]);
 		events.length = 0;
 		isReady = ready(wp);
 		wp.watch({
 			files: [path.join(fixtures, "dir", "a"), path.join(fixtures, "dir", "b")],
 		});
 		await isReady;
-		expect(events).toEqual([`add ${path.join("dir", "b")}`]);
+		assert.deepStrictEqual(events, [`add ${path.join("dir", "b")}`]);
 		wp.close();
 	});
 
@@ -214,7 +232,8 @@ describe("ignoreInitial", () => {
 			directories: [path.join(fixtures, "dir")],
 		});
 		await isReady;
-		expect(events.sort()).toEqual(
+		assert.deepStrictEqual(
+			events.sort(),
 			[
 				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
@@ -244,7 +263,7 @@ describe("ignoreInitial", () => {
 			],
 		});
 		await isReady;
-		expect(events).toEqual([`add ${path.join("dir", "sub")}`]);
+		assert.deepStrictEqual(events, [`add ${path.join("dir", "sub")}`]);
 		wp.close();
 	});
 
@@ -268,7 +287,7 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(kinds).toEqual(["add-dir"]);
+		assert.deepStrictEqual(kinds, ["add-dir"]);
 	});
 
 	it("reports no known entries when closed right after watch()", async () => {
@@ -288,7 +307,7 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 	});
 
 	it("stops reporting known files when closed by a listener", async () => {
@@ -311,7 +330,7 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(kinds).toEqual(["add-dir", "add"]);
+		assert.deepStrictEqual(kinds, ["add-dir", "add"]);
 	});
 
 	it("reports what a scan found before a watcher attached during it", async () => {
@@ -333,7 +352,8 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events.sort()).toEqual(
+		assert.deepStrictEqual(
+			events.sort(),
 			[
 				...["a", "b", "c", "d"].map((name) => `add ${path.join("dir", name)}`),
 				"add-dir dir",
@@ -362,7 +382,8 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events.sort()).toEqual(
+		assert.deepStrictEqual(
+			events.sort(),
 			[
 				...["a", "b", "c"].map((name) => `add ${path.join("dir", name)}`),
 				"add-dir dir",
@@ -391,7 +412,7 @@ describe("ignoreInitial", () => {
 			directories: [path.join(fixtures, "dir")],
 		});
 		await isReady;
-		expect(events).toContain(`add ${path.join("dir", "A")}`);
+		assert.ok(events.includes(`add ${path.join("dir", "A")}`));
 		wp.close();
 	});
 
@@ -423,8 +444,8 @@ describe("ignoreInitial", () => {
 		await new Promise((resolve) => {
 			setImmediate(resolve);
 		});
-		expect(events).toContain(`add ${path.join("dir", "SUB")}`);
-		expect(removed).toEqual([]);
+		assert.ok(events.includes(`add ${path.join("dir", "SUB")}`));
+		assert.deepStrictEqual(removed, []);
 		wp.close();
 	});
 });

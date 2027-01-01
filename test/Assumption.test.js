@@ -1,9 +1,17 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const { createHandleChangeEvent } = require("../lib/watchEventSource");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 /** @typedef {import("fs").FSWatcher} FSWatcher */
 
@@ -15,7 +23,7 @@ const IS_WIN = require("os").platform() === "win32";
 
 const SUPPORTS_RECURSIVE_WATCHING = IS_OSX || IS_WIN;
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("Assumption", () => {
 	/** @type {FSWatcher | null} */
@@ -58,10 +66,10 @@ describe("Assumption", () => {
 					maxDiffAfter
 				}] avg ${Math.round(sumDiffAfter / count)}`,
 			);
-			expect(minDiffBefore).toBeGreaterThanOrEqual(-2000);
-			expect(maxDiffBefore).toBeLessThan(2000);
-			expect(minDiffAfter).toBeGreaterThanOrEqual(-2000);
-			expect(maxDiffAfter).toBeLessThan(2000);
+			assert.ok(minDiffBefore >= -2000);
+			assert.ok(maxDiffBefore < 2000);
+			assert.ok(minDiffAfter >= -2000);
+			assert.ok(maxDiffAfter < 2000);
 			done();
 		}
 
@@ -116,10 +124,10 @@ describe("Assumption", () => {
 					maxDiffAfter
 				}] avg ${Math.round(sumDiffAfter / count)}`,
 			);
-			expect(minDiffBefore).toBeGreaterThanOrEqual(-2000);
-			expect(maxDiffBefore).toBeLessThan(2000);
-			expect(minDiffAfter).toBeGreaterThanOrEqual(-2000);
-			expect(maxDiffAfter).toBeLessThan(2000);
+			assert.ok(minDiffBefore >= -2000);
+			assert.ok(maxDiffBefore < 2000);
+			assert.ok(minDiffAfter >= -2000);
+			assert.ok(maxDiffAfter < 2000);
 			done();
 		}
 
@@ -195,10 +203,10 @@ describe("Assumption", () => {
 						minDiffAfter
 					} ; ${maxDiffAfter}] avg ${Math.round(sumDiffAfter / count)}`,
 				);
-				expect(minDiffBefore).toBeGreaterThanOrEqual(-2000);
-				expect(maxDiffBefore).toBeLessThan(2000);
-				expect(minDiffAfter).toBeGreaterThanOrEqual(-2000);
-				expect(maxDiffAfter).toBeLessThan(2000);
+				assert.ok(minDiffBefore >= -2000);
+				assert.ok(maxDiffBefore < 2000);
+				assert.ok(minDiffAfter >= -2000);
+				assert.ok(maxDiffAfter < 2000);
 				done();
 			}
 
@@ -255,14 +263,12 @@ describe("Assumption", () => {
 			testHelper.tick(500, () => {
 				const watcher = (watcherToClose = fs.watch(fixtures));
 				watcher.on("change", (arg, arg2) => {
-					expect(true).toBe(false);
+					assert.strictEqual(true, false);
 					done(new Error(`should not be emitted ${arg} ${arg2}`));
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				watcher.on("error", (err) => {
 					done(err);
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				testHelper.tick(500, () => {
@@ -307,7 +313,7 @@ describe("Assumption", () => {
 						return;
 					}
 					if (timedOut) {
-						expect(matches()).toBe(true);
+						assert.strictEqual(matches(), true);
 						done();
 						return;
 					}
@@ -322,7 +328,6 @@ describe("Assumption", () => {
 				watcher.on("error", (err) => {
 					clearTimeout(pollTimeout);
 					done(err);
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				testHelper.tick(500, () => {
@@ -371,7 +376,7 @@ describe("Assumption", () => {
 						return;
 					}
 					if (timedOut) {
-						expect(matches()).toBe(true);
+						assert.strictEqual(matches(), true);
 						done();
 						return;
 					}
@@ -386,7 +391,6 @@ describe("Assumption", () => {
 				watcher.on("error", (err) => {
 					clearTimeout(pollTimeout);
 					done(err);
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				testHelper.tick(500, () => {
@@ -430,7 +434,7 @@ describe("Assumption", () => {
 						if (gotPermError || gotSelfRename) {
 							done();
 						} else {
-							expect(true).toBe(false);
+							assert.strictEqual(true, false);
 							done(new Error("Didn't receive a event about removed directory"));
 						}
 					});
@@ -446,14 +450,12 @@ describe("Assumption", () => {
 			testHelper.tick(delay, () => {
 				const watcher = (watcherToClose = fs.watch(fixtures));
 				watcher.on("change", (arg) => {
-					expect(true).toBe(false);
+					assert.strictEqual(true, false);
 					done(new Error(`should not be emitted ${arg}`));
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				watcher.on("error", (err) => {
 					done(err);
-					// @ts-expect-error for tests
 					done = function () {};
 				});
 				testHelper.tick(500, () => {

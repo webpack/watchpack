@@ -1,9 +1,12 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const { isDeepStrictEqual } = require("util");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
+const { afterEach, beforeEach, describe, fn, it } = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -30,7 +33,7 @@ describe("Symlink target transitions", () => {
 	/**
 	 * Creates file and directory subscribers to a followed link. Observations
 	 * are driven explicitly so scan ordering does not depend on OS events.
-	 * @returns {Promise<{ dw: import("../lib/DirectoryWatcher"), targetWatcher: import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents>, link: string, target: string, fileChange: jest.Mock, fileRemove: jest.Mock, directoryChange: jest.Mock, close: () => void }>} subscribed watchers and their events
+	 * @returns {Promise<{ dw: import("../lib/DirectoryWatcher"), targetWatcher: import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents>, link: string, target: string, fileChange: import("./helpers/runner").Mock, fileRemove: import("./helpers/runner").Mock, directoryChange: import("./helpers/runner").Mock, close: () => void }>} subscribed watchers and their events
 	 */
 	const followedFile = async () => {
 		testHelper.dir("ctx");
@@ -69,9 +72,9 @@ describe("Symlink target transitions", () => {
 				watcher.timeout = undefined;
 			}
 		}
-		const fileChange = jest.fn();
-		const fileRemove = jest.fn();
-		const directoryChange = jest.fn();
+		const fileChange = fn();
+		const fileRemove = fn();
+		const directoryChange = fn();
 		file.on("change", fileChange);
 		file.on("remove", fileRemove);
 		directory.on("change", directoryChange);
@@ -89,7 +92,7 @@ describe("Symlink target transitions", () => {
 
 	if (!symlinksSupported) {
 		it("does not run transition checks without symlink support", () => {
-			expect(symlinksSupported).toBe(false);
+			assert.strictEqual(symlinksSupported, false);
 		});
 
 		return;
@@ -112,30 +115,30 @@ describe("Symlink target transitions", () => {
 			fs.unlinkSync(target);
 			targetWatcher.directoryWatcher.setMissing(target, false, "rename");
 			const missing = dw.files.get(link);
-			expect(fileChange).toHaveBeenCalledTimes(1);
-			expect(fileChange).toHaveBeenLastCalledWith(
-				snapshot.timestamp,
-				"watch (symlink target missing)",
-				false,
-				"change",
+			assert.strictEqual(fileChange.mock.calls.length, 1);
+			assert.deepStrictEqual(
+				fileChange.mock.calls[fileChange.mock.calls.length - 1],
+				[snapshot.timestamp, "watch (symlink target missing)", false, "change"],
 			);
-			expect(directoryChange).toHaveBeenCalledTimes(1);
-			expect(directoryChange).toHaveBeenLastCalledWith(
-				link,
-				expect.any(Number),
-				"watch (symlink target missing)",
-				false,
-				"change",
-			);
-			expect(fileRemove).not.toHaveBeenCalled();
-			expect(before).toEqual(snapshot);
-			expect(missing).not.toBe(before);
+			assert.strictEqual(directoryChange.mock.calls.length, 1);
+			{
+				const args =
+					directoryChange.mock.calls[directoryChange.mock.calls.length - 1];
+				assert.strictEqual(typeof args[1], "number");
+				assert.deepStrictEqual(
+					[...args.slice(0, 1), ...args.slice(2)],
+					[link, "watch (symlink target missing)", false, "change"],
+				);
+			}
+			assert.strictEqual(fileRemove.mock.calls.length, 0);
+			assert.deepStrictEqual(before, snapshot);
+			assert.notStrictEqual(missing, before);
 
 			// The target watcher and a scan can both observe the same loss.
 			targetWatcher.emit("remove", "rename");
-			expect(fileChange).toHaveBeenCalledTimes(1);
-			expect(directoryChange).toHaveBeenCalledTimes(1);
-			expect(dw.files.get(link)).toBe(missing);
+			assert.strictEqual(fileChange.mock.calls.length, 1);
+			assert.strictEqual(directoryChange.mock.calls.length, 1);
+			assert.strictEqual(dw.files.get(link), missing);
 
 			fs.writeFileSync(target, "recreated");
 			const mtime = +fs.statSync(target).mtime;
@@ -146,23 +149,23 @@ describe("Symlink target transitions", () => {
 				false,
 				"change",
 			);
-			expect(fileChange).toHaveBeenCalledTimes(2);
-			expect(fileChange).toHaveBeenLastCalledWith(
-				mtime,
-				"change",
-				false,
-				"change",
+			assert.strictEqual(fileChange.mock.calls.length, 2);
+			assert.deepStrictEqual(
+				fileChange.mock.calls[fileChange.mock.calls.length - 1],
+				[mtime, "change", false, "change"],
 			);
-			expect(directoryChange).toHaveBeenCalledTimes(2);
-			expect(directoryChange).toHaveBeenLastCalledWith(
-				link,
-				expect.any(Number),
-				"change",
-				false,
-				"change",
-			);
-			expect(fileRemove).not.toHaveBeenCalled();
-			expect(dw.files.get(link)).not.toBe(missing);
+			assert.strictEqual(directoryChange.mock.calls.length, 2);
+			{
+				const args =
+					directoryChange.mock.calls[directoryChange.mock.calls.length - 1];
+				assert.strictEqual(typeof args[1], "number");
+				assert.deepStrictEqual(
+					[...args.slice(0, 1), ...args.slice(2)],
+					[link, "change", false, "change"],
+				);
+			}
+			assert.strictEqual(fileRemove.mock.calls.length, 0);
+			assert.notStrictEqual(dw.files.get(link), missing);
 		} finally {
 			close();
 		}
@@ -174,16 +177,20 @@ describe("Symlink target transitions", () => {
 		try {
 			fs.unlinkSync(target);
 			targetWatcher.directoryWatcher.setMissing(target, false, "rename");
-			expect(dw._missingSymlinkTargets).toEqual(new Set([link]));
+			assert.deepStrictEqual(dw._missingSymlinkTargets, new Set([link]));
 
 			fs.unlinkSync(link);
 			dw.setMissing(link, false, "rename");
-			expect(fileRemove).toHaveBeenCalledTimes(1);
-			expect(fileRemove).toHaveBeenCalledWith("rename", true);
-			expect(dw.files.has(link)).toBe(false);
-			expect(dw._missingSymlinkTargets).toEqual(new Set());
-			expect(dw._symlinkTargetWatchers.has(link)).toBe(false);
-			expect(targetWatcher.closed).toBe(true);
+			assert.strictEqual(fileRemove.mock.calls.length, 1);
+			assert.ok(
+				fileRemove.mock.calls.some((args) =>
+					isDeepStrictEqual(args, ["rename", true]),
+				),
+			);
+			assert.strictEqual(dw.files.has(link), false);
+			assert.deepStrictEqual(dw._missingSymlinkTargets, new Set());
+			assert.strictEqual(dw._symlinkTargetWatchers.has(link), false);
+			assert.strictEqual(targetWatcher.closed, true);
 		} finally {
 			close();
 		}
@@ -195,7 +202,7 @@ describe("Symlink target transitions", () => {
 		try {
 			fs.unlinkSync(target);
 			targetWatcher.directoryWatcher.setMissing(target, false, "rename");
-			expect(dw._missingSymlinkTargets).toEqual(new Set([link]));
+			assert.deepStrictEqual(dw._missingSymlinkTargets, new Set([link]));
 			fileChange.mockClear();
 
 			fs.unlinkSync(link);
@@ -206,18 +213,20 @@ describe("Symlink target transitions", () => {
 					resolve(undefined),
 				);
 			});
-			expect(fileChange).toHaveBeenCalledTimes(1);
-			expect(fileChange).toHaveBeenCalledWith(
-				+stats.mtime,
-				"rename",
-				false,
-				"change",
+			assert.strictEqual(fileChange.mock.calls.length, 1);
+			assert.ok(
+				fileChange.mock.calls.some((args) =>
+					isDeepStrictEqual(args, [+stats.mtime, "rename", false, "change"]),
+				),
 			);
-			expect(fileRemove).not.toHaveBeenCalled();
-			expect(dw.files.get(link)).toMatchObject({ timestamp: +stats.mtime });
-			expect(dw._missingSymlinkTargets).toEqual(new Set());
-			expect(dw._symlinkTargetWatchers.has(link)).toBe(false);
-			expect(targetWatcher.closed).toBe(true);
+			assert.strictEqual(fileRemove.mock.calls.length, 0);
+			assert.strictEqual(
+				/** @type {{ timestamp: number }} */ (dw.files.get(link)).timestamp,
+				+stats.mtime,
+			);
+			assert.deepStrictEqual(dw._missingSymlinkTargets, new Set());
+			assert.strictEqual(dw._symlinkTargetWatchers.has(link), false);
+			assert.strictEqual(targetWatcher.closed, true);
 		} finally {
 			close();
 		}
@@ -246,24 +255,31 @@ describe("Symlink target transitions", () => {
 					() => resolve(undefined),
 				);
 			});
-			expect(fileChange).toHaveBeenLastCalledWith(
-				expect.any(Number),
-				"watch (symlink target missing)",
-				false,
-				"change",
+			{
+				const args = fileChange.mock.calls[fileChange.mock.calls.length - 1];
+				assert.strictEqual(typeof args[0], "number");
+				assert.deepStrictEqual(
+					[...args.slice(0, 0), ...args.slice(1)],
+					["watch (symlink target missing)", false, "change"],
+				);
+			}
+			{
+				const args =
+					directoryChange.mock.calls[directoryChange.mock.calls.length - 1];
+				assert.strictEqual(typeof args[1], "number");
+				assert.deepStrictEqual(
+					[...args.slice(0, 1), ...args.slice(2)],
+					[link, "watch (symlink target missing)", false, "change"],
+				);
+			}
+			assert.strictEqual(fileRemove.mock.calls.length, 0);
+			assert.strictEqual(dw.files.has(link), true);
+			assert.deepStrictEqual(dw._missingSymlinkTargets, new Set([link]));
+			assert.strictEqual(
+				targetWatcher.directoryWatcher.files.has(target),
+				true,
 			);
-			expect(directoryChange).toHaveBeenLastCalledWith(
-				link,
-				expect.any(Number),
-				"watch (symlink target missing)",
-				false,
-				"change",
-			);
-			expect(fileRemove).not.toHaveBeenCalled();
-			expect(dw.files.has(link)).toBe(true);
-			expect(dw._missingSymlinkTargets).toEqual(new Set([link]));
-			expect(targetWatcher.directoryWatcher.files.has(target)).toBe(true);
-			expect(targetWatcher.closed).toBe(true);
+			assert.strictEqual(targetWatcher.closed, true);
 		} finally {
 			close();
 		}

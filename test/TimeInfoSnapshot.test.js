@@ -1,15 +1,24 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	isolateModules,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
 /** @typedef {import("../lib/index").TimeInfoEntries} TimeInfoEntries */
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} w watchpack
@@ -74,37 +83,50 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 					path.parse(fixtures).root,
 				];
 				for (const key of keys) {
-					expect([key, lazy.fileTimeInfoEntries.has(key)]).toEqual([
-						key,
-						eager.fileTimeInfoEntries.has(key),
-					]);
-					expect(lazy.fileTimeInfoEntries.get(key)).toBe(
+					assert.deepStrictEqual(
+						[key, lazy.fileTimeInfoEntries.has(key)],
+						[key, eager.fileTimeInfoEntries.has(key)],
+					);
+					assert.strictEqual(
+						lazy.fileTimeInfoEntries.get(key),
 						eager.fileTimeInfoEntries.get(key),
 					);
 				}
-				expect(lazy.fileTimeInfoEntries.get(missing)).toBeNull();
-				expect(sorted(lazy.fileTimeInfoEntries)).toEqual(
+				assert.strictEqual(lazy.fileTimeInfoEntries.get(missing), null);
+				assert.deepStrictEqual(
+					sorted(lazy.fileTimeInfoEntries),
 					sorted(eager.fileTimeInfoEntries),
 				);
-				expect(sorted(lazy.contextTimeInfoEntries)).toEqual(
+				assert.deepStrictEqual(
+					sorted(lazy.contextTimeInfoEntries),
 					sorted(eager.contextTimeInfoEntries),
 				);
 				// each of these reads all entries of a fresh snapshot
 				const dir = path.join(fixtures, "dir");
-				expect(fresh().contextTimeInfoEntries.get(dir)).toEqual(
+				assert.deepStrictEqual(
+					fresh().contextTimeInfoEntries.get(dir),
 					eager.contextTimeInfoEntries.get(dir),
 				);
-				expect(fresh().contextTimeInfoEntries.has(dir)).toBe(true);
+				assert.strictEqual(fresh().contextTimeInfoEntries.has(dir), true);
 				const { size } = eager.fileTimeInfoEntries;
-				expect([...fresh().fileTimeInfoEntries.keys()]).toHaveLength(size);
-				expect([...fresh().fileTimeInfoEntries.values()]).toHaveLength(size);
-				expect([...fresh().fileTimeInfoEntries.entries()]).toHaveLength(size);
+				assert.strictEqual(
+					[...fresh().fileTimeInfoEntries.keys()].length,
+					size,
+				);
+				assert.strictEqual(
+					[...fresh().fileTimeInfoEntries.values()].length,
+					size,
+				);
+				assert.strictEqual(
+					[...fresh().fileTimeInfoEntries.entries()].length,
+					size,
+				);
 				let count = 0;
 				// eslint-disable-next-line unicorn/no-for-each
 				fresh().fileTimeInfoEntries.forEach(() => {
 					count++;
 				});
-				expect(count).toBe(size);
+				assert.strictEqual(count, size);
 				w.close();
 				done();
 			});
@@ -130,12 +152,12 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 			testHelper.tick(400, () => {
 				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
-				expect(lazy.fileTimeInfoEntries.get(file)).toBeDefined();
+				assert.notStrictEqual(lazy.fileTimeInfoEntries.get(file), undefined);
 				for (const key of [file, missing, directory]) {
-					expect([key, lazy.fileTimeInfoEntries.get(key)]).toEqual([
-						key,
-						eager.fileTimeInfoEntries.get(key),
-					]);
+					assert.deepStrictEqual(
+						[key, lazy.fileTimeInfoEntries.get(key)],
+						[key, eager.fileTimeInfoEntries.get(key)],
+					);
 				}
 				w.close();
 				done();
@@ -155,9 +177,10 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				w.once("aggregated", () => {
 					try {
 						const now = collect(w).fileTimeInfoEntries.get(file);
-						expect(now).not.toBe(before);
-						expect(lazy.fileTimeInfoEntries.get(file)).toBe(before);
-						expect(lazy.fileTimeInfoEntries.size).toBe(
+						assert.notStrictEqual(now, before);
+						assert.strictEqual(lazy.fileTimeInfoEntries.get(file), before);
+						assert.strictEqual(
+							lazy.fileTimeInfoEntries.size,
 							collect(w).fileTimeInfoEntries.size,
 						);
 						w.close();
@@ -180,26 +203,30 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 			w.watch([file], []);
 			testHelper.tick(400, () => {
 				const first = w.getTimeInfoEntries({ lazy: true });
-				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
+				assert.strictEqual(
+					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
 					first.fileTimeInfoEntries,
 				);
 				// reading all entries is no change
-				expect(first.fileTimeInfoEntries.size).toBeGreaterThan(0);
-				expect(first.contextTimeInfoEntries.has(fixtures)).toBe(true);
-				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
+				assert.ok(first.fileTimeInfoEntries.size > 0);
+				assert.strictEqual(first.contextTimeInfoEntries.has(fixtures), true);
+				assert.strictEqual(
+					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
 					first.fileTimeInfoEntries,
 				);
 				w.once("aggregated", () => {
 					try {
 						// the change filled the first maps
 						const second = w.getTimeInfoEntries({ lazy: true });
-						expect(second.fileTimeInfoEntries).not.toBe(
+						assert.notStrictEqual(
+							second.fileTimeInfoEntries,
 							first.fileTimeInfoEntries,
 						);
 						w.watch([file], []);
-						expect(
+						assert.notStrictEqual(
 							w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
-						).not.toBe(second.fileTimeInfoEntries);
+							second.fileTimeInfoEntries,
+						);
 						w.close();
 						done();
 					} catch (err) {
@@ -220,16 +247,18 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 			testHelper.tick(400, () => {
 				const { fileTimeInfoEntries } = w.getTimeInfoEntries({ lazy: true });
 				for (const key of [undefined, null, 1, {}]) {
-					expect(
+					assert.strictEqual(
 						fileTimeInfoEntries.get(
 							/** @type {string} */ (/** @type {unknown} */ (key)),
 						),
-					).toBeUndefined();
-					expect(
+						undefined,
+					);
+					assert.strictEqual(
 						fileTimeInfoEntries.has(
 							/** @type {string} */ (/** @type {unknown} */ (key)),
 						),
-					).toBe(false);
+						false,
+					);
 				}
 				w.close();
 				done();
@@ -255,9 +284,10 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				const before = collect(first).fileTimeInfoEntries.get(file);
 				first.once("aggregated", () => {
 					try {
-						expect(firstMap.get(file)).toEqual(before);
-						expect(secondMap.get(file)).toEqual(before);
-						expect(collect(first).fileTimeInfoEntries.get(file)).not.toEqual(
+						assert.deepStrictEqual(firstMap.get(file), before);
+						assert.deepStrictEqual(secondMap.get(file), before);
+						assert.notDeepStrictEqual(
+							collect(first).fileTimeInfoEntries.get(file),
 							before,
 						);
 						first.close();
@@ -291,12 +321,12 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 					w.once("ready", () => resolve(undefined));
 				});
 				w.getTimeInfoEntries({ lazy: true });
-				expect(() => w.watch(options)).not.toThrow();
+				assert.doesNotThrow(() => w.watch(options));
 				await new Promise((resolve) => {
 					w.once("ready", () => resolve(undefined));
 				});
 				w.getTimeInfoEntries({ lazy: true });
-				expect(() => w.close()).not.toThrow();
+				assert.doesNotThrow(() => w.close());
 			} finally {
 				w.close();
 			}
@@ -331,10 +361,11 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				});
 				testHelper.file(name);
 				await changed;
-				expect(fileTimeInfoEntries.get(file)).toEqual(before);
-				expect(
+				assert.deepStrictEqual(fileTimeInfoEntries.get(file), before);
+				assert.notDeepStrictEqual(
 					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries.get(file),
-				).not.toEqual(before);
+					before,
+				);
 			} finally {
 				w.close();
 			}
@@ -365,13 +396,14 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 					w.once("ready", () => resolve(undefined));
 				});
 				const first = w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries;
-				expect(first.has(firstFile)).toBe(true);
-				expect(first.has(addedFile)).toBe(false);
+				assert.strictEqual(first.has(firstFile), true);
+				assert.strictEqual(first.has(addedFile), false);
 				w.add({ files: [firstFile] });
 				await new Promise((resolve) => {
 					w.once("ready", () => resolve(undefined));
 				});
-				expect(w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries).toBe(
+				assert.strictEqual(
+					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
 					first,
 				);
 				w.add({ files: [addedFile] });
@@ -379,10 +411,11 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 					w.once("ready", () => resolve(undefined));
 				});
 				const second = w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries;
-				expect(second).not.toBe(first);
-				expect(first.has(addedFile)).toBe(false);
-				expect(second.has(addedFile)).toBe(true);
-				expect(second.get(addedFile)).toEqual(
+				assert.notStrictEqual(second, first);
+				assert.strictEqual(first.has(addedFile), false);
+				assert.strictEqual(second.has(addedFile), true);
+				assert.deepStrictEqual(
+					second.get(addedFile),
 					collect(w).fileTimeInfoEntries.get(addedFile),
 				);
 				w.add({ directories: [path.dirname(nestedFile)] });
@@ -390,14 +423,16 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 					w.once("ready", () => resolve(undefined));
 				});
 				const third = w.getTimeInfoEntries({ lazy: true });
-				expect(third.fileTimeInfoEntries).not.toBe(second);
-				expect(second.has(nestedFile)).toBe(false);
-				expect(third.fileTimeInfoEntries.has(nestedFile)).toBe(true);
+				assert.notStrictEqual(third.fileTimeInfoEntries, second);
+				assert.strictEqual(second.has(nestedFile), false);
+				assert.strictEqual(third.fileTimeInfoEntries.has(nestedFile), true);
 				const eager = collect(w);
-				expect(sorted(third.fileTimeInfoEntries)).toEqual(
+				assert.deepStrictEqual(
+					sorted(third.fileTimeInfoEntries),
 					sorted(eager.fileTimeInfoEntries),
 				);
-				expect(sorted(third.contextTimeInfoEntries)).toEqual(
+				assert.deepStrictEqual(
+					sorted(third.contextTimeInfoEntries),
 					sorted(eager.contextTimeInfoEntries),
 				);
 			} finally {
@@ -421,10 +456,12 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				other.watch({ directories: [path.join(fixtures, "other")] });
 				other.once("aggregated", () => {
 					try {
-						expect(
+						assert.strictEqual(
 							w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries,
-						).toBe(first.fileTimeInfoEntries);
-						expect(first.fileTimeInfoEntries.get(file)).toBe(
+							first.fileTimeInfoEntries,
+						);
+						assert.strictEqual(
+							first.fileTimeInfoEntries.get(file),
 							collect(w).fileTimeInfoEntries.get(file),
 						);
 						w.close();
@@ -458,13 +495,13 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				const keys = [...eager.fileTimeInfoEntries.keys()];
-				expect(keys).toContain(path.join(fixtures, "dir", "a"));
-				expect(keys).toContain(path.join(fixtures, "other", "b"));
+				assert.ok(keys.includes(path.join(fixtures, "dir", "a")));
+				assert.ok(keys.includes(path.join(fixtures, "other", "b")));
 				for (const key of keys) {
-					expect([key, lazy.fileTimeInfoEntries.get(key)]).toEqual([
-						key,
-						eager.fileTimeInfoEntries.get(key),
-					]);
+					assert.deepStrictEqual(
+						[key, lazy.fileTimeInfoEntries.get(key)],
+						[key, eager.fileTimeInfoEntries.get(key)],
+					);
 				}
 				w.close();
 				done();
@@ -476,7 +513,7 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 		// a fresh module starts at the default 2000ms accuracy
 		/** @type {typeof Watchpack} */
 		let FreshWatchpack = Watchpack;
-		jest.isolateModules(() => {
+		isolateModules(() => {
 			FreshWatchpack = require("../lib");
 		});
 		const whole = Math.floor(Date.now() / 2000) * 2000 - 4000;
@@ -509,7 +546,8 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 						const aliasEntry = w
 							.getTimeInfoEntries({ lazy: true })
 							.fileTimeInfoEntries.get(alias);
-						expect(aliasEntry).toEqual(
+						assert.deepStrictEqual(
+							aliasEntry,
 							collect(w).fileTimeInfoEntries.get(alias),
 						);
 						const collected = collect(w).fileTimeInfoEntries.get(file);
@@ -517,11 +555,11 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 						// and macOS may already be there before b changes
 						if (before.accuracy > 10) {
 							// the mtime of b lowers the accuracy that a is collected with
-							expect(collected).not.toEqual(before);
+							assert.notDeepStrictEqual(collected, before);
 						} else {
-							expect(collected).toEqual(before);
+							assert.deepStrictEqual(collected, before);
 						}
-						expect(fileTimeInfoEntries.get(file)).toEqual(before);
+						assert.deepStrictEqual(fileTimeInfoEntries.get(file), before);
 						w.close();
 						done();
 					} catch (err) {
@@ -546,14 +584,15 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				const lazy = w.getTimeInfoEntries({ lazy: true });
 				const eager = collect(w);
 				lazy.fileTimeInfoEntries.set("ignored", null);
-				expect(lazy.fileTimeInfoEntries.get("ignored")).toBeNull();
-				expect(lazy.fileTimeInfoEntries.get(file)).toBe(
+				assert.strictEqual(lazy.fileTimeInfoEntries.get("ignored"), null);
+				assert.strictEqual(
+					lazy.fileTimeInfoEntries.get(file),
 					eager.fileTimeInfoEntries.get(file),
 				);
-				expect(lazy.fileTimeInfoEntries.delete(file)).toBe(true);
-				expect(lazy.fileTimeInfoEntries.has(file)).toBe(false);
+				assert.strictEqual(lazy.fileTimeInfoEntries.delete(file), true);
+				assert.strictEqual(lazy.fileTimeInfoEntries.has(file), false);
 				lazy.contextTimeInfoEntries.clear();
-				expect(lazy.contextTimeInfoEntries.size).toBe(0);
+				assert.strictEqual(lazy.contextTimeInfoEntries.size, 0);
 				w.close();
 				done();
 			});

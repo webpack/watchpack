@@ -1,14 +1,25 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const fs = require("graceful-fs");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	fn,
+	it,
+	restoreAllMocks,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {string} syscall syscall
@@ -37,7 +48,7 @@ const denyAccess = (method, target) => {
 			/** @type {unknown} */ (fs)
 		);
 	const original = methods[method];
-	jest.spyOn(methods, method).mockImplementation((item, ...rest) => {
+	spyOn(methods, method).mockImplementation((item, ...rest) => {
 		if (!targets.has(/** @type {string} */ (item))) {
 			return Reflect.apply(original, fs, [item, ...rest]);
 		}
@@ -50,7 +61,7 @@ const denyAccess = (method, target) => {
 	});
 	if (method !== "lstat") return;
 	const originalSync = methods.lstatSync;
-	jest.spyOn(methods, "lstatSync").mockImplementation((item, ...rest) => {
+	spyOn(methods, "lstatSync").mockImplementation((item, ...rest) => {
 		if (targets.has(/** @type {string} */ (item))) {
 			throw accessDenied("lstat", /** @type {string} */ (item));
 		}
@@ -100,7 +111,7 @@ describe("ignorePermissionErrors", () => {
 
 	afterEach((done) => {
 		for (const wp of created) wp.close();
-		jest.restoreAllMocks();
+		restoreAllMocks();
 		testHelper.after(done);
 	});
 
@@ -115,7 +126,7 @@ describe("ignorePermissionErrors", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(errors).toEqual([]);
+		assert.deepStrictEqual(errors, []);
 		wp.close();
 	});
 
@@ -136,9 +147,10 @@ describe("ignorePermissionErrors", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(errors.map((err) => [err.code, err.path])).toEqual([
-			["EACCES", sub],
-		]);
+		assert.deepStrictEqual(
+			errors.map((err) => [err.code, err.path]),
+			[["EACCES", sub]],
+		);
 		wp.close();
 	});
 
@@ -159,9 +171,10 @@ describe("ignorePermissionErrors", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(errors.map((err) => [err.code, err.path])).toEqual([
-			["EACCES", file],
-		]);
+		assert.deepStrictEqual(
+			errors.map((err) => [err.code, err.path]),
+			[["EACCES", file]],
+		);
 		wp.close();
 	});
 
@@ -181,7 +194,7 @@ describe("ignorePermissionErrors", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(errors).toEqual([]);
+		assert.deepStrictEqual(errors, []);
 		wp.close();
 	});
 
@@ -202,7 +215,7 @@ describe("ignorePermissionErrors", () => {
 		// a file passed explicitly is watched, even in an ignored directory
 		wp.watch({ files: [path.join(fixtures, "private", "a")] });
 		await isReady;
-		expect(errors).toEqual([]);
+		assert.deepStrictEqual(errors, []);
 		wp.close();
 	});
 
@@ -220,7 +233,7 @@ describe("ignorePermissionErrors", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")]);
 		await isReady;
-		expect(errors).toEqual([]);
+		assert.deepStrictEqual(errors, []);
 		wp.close();
 	});
 
@@ -231,7 +244,7 @@ describe("ignorePermissionErrors", () => {
 		const sub = path.join(locked, "sub");
 		// both at once: a second spy on the same method replaces the first
 		denyAccess("readdir", [locked, sub]);
-		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const log = spyOn(console, "error").mockImplementation(() => {});
 		const wp = await watchpack({
 			aggregateTimeout: 50,
 			ignorePermissionErrors: false,
@@ -247,10 +260,11 @@ describe("ignorePermissionErrors", () => {
 		wp.watch({ directories: [sub] });
 		await reported;
 		// the parent directory is watched to see the watched one come back
-		expect(new Set(errors.map((err) => `${err.code} ${err.path}`))).toEqual(
+		assert.deepStrictEqual(
+			new Set(errors.map((err) => `${err.code} ${err.path}`)),
 			new Set([`EACCES ${sub}`, `EACCES ${locked}`]),
 		);
-		expect(log).not.toHaveBeenCalled();
+		assert.strictEqual(log.mock.calls.length, 0);
 		wp.close();
 	});
 
@@ -260,7 +274,7 @@ describe("ignorePermissionErrors", () => {
 		const parent = path.join(fixtures, "parent");
 		const privateFile = path.join(parent, "private");
 		denyAccess("lstat", privateFile);
-		const log = jest.spyOn(console, "error").mockImplementation(() => {});
+		const log = spyOn(console, "error").mockImplementation(() => {});
 		const options = { aggregateTimeout: 50, ignorePermissionErrors: false };
 		// watches the missing directory in the parent directory
 		const missing = await watchpack(options);
@@ -280,11 +294,12 @@ describe("ignorePermissionErrors", () => {
 		missing.watch({ directories: [path.join(parent, "missing")] });
 		wp.watch({ files: [privateFile] });
 		await Promise.all([missingReady, isReady]);
-		expect(errors.map((err) => [err.code, err.path])).toEqual([
-			["EACCES", privateFile],
-		]);
-		expect(missingErrors).toEqual([]);
-		expect(log).not.toHaveBeenCalled();
+		assert.deepStrictEqual(
+			errors.map((err) => [err.code, err.path]),
+			[["EACCES", privateFile]],
+		);
+		assert.deepStrictEqual(missingErrors, []);
+		assert.strictEqual(log.mock.calls.length, 0);
 	});
 
 	describe("an error listener that closes the watchpack", () => {
@@ -312,14 +327,15 @@ describe("ignorePermissionErrors", () => {
 				aggregateTimeout: 50,
 				ignorePermissionErrors: false,
 			});
-			const changes = jest.fn();
+			const changes = fn();
 			wp.on("change", changes);
 			const errors = closeOnError(wp);
 			wp.watch({ directories: [dir] });
-			expect((await errors).map((err) => [err.code, err.path])).toEqual([
-				["EACCES", dir],
-			]);
-			expect(changes).not.toHaveBeenCalled();
+			assert.deepStrictEqual(
+				(await errors).map((err) => [err.code, err.path]),
+				[["EACCES", dir]],
+			);
+			assert.strictEqual(changes.mock.calls.length, 0);
 		});
 
 		it("stops the scan of a directory with a file that cannot be stat'ed", async () => {
@@ -333,9 +349,10 @@ describe("ignorePermissionErrors", () => {
 			});
 			const errors = closeOnError(wp);
 			wp.watch([path.join(fixtures, "dir")]);
-			expect((await errors).map((err) => [err.code, err.path])).toEqual([
-				["EACCES", file],
-			]);
+			assert.deepStrictEqual(
+				(await errors).map((err) => [err.code, err.path]),
+				[["EACCES", file]],
+			);
 		});
 
 		it("stops handling a change of a file that cannot be stat'ed", async () => {
@@ -346,7 +363,7 @@ describe("ignorePermissionErrors", () => {
 				aggregateTimeout: 50,
 				ignorePermissionErrors: false,
 			});
-			const changes = jest.fn();
+			const changes = fn();
 			wp.on("change", changes);
 			const errors = closeOnError(wp);
 			const isReady = ready(wp);
@@ -354,10 +371,11 @@ describe("ignorePermissionErrors", () => {
 			await isReady;
 			denyAccess("lstat", file);
 			testHelper.file(path.join("dir", "a"));
-			expect((await errors).map((err) => [err.code, err.path])).toEqual([
-				["EACCES", file],
-			]);
-			expect(changes).not.toHaveBeenCalled();
+			assert.deepStrictEqual(
+				(await errors).map((err) => [err.code, err.path]),
+				[["EACCES", file]],
+			);
+			assert.strictEqual(changes.mock.calls.length, 0);
 		});
 	});
 
@@ -383,8 +401,8 @@ describe("ignorePermissionErrors", () => {
 		denyAccess("lstat", file);
 		testHelper.file(path.join("dir", "a"));
 		await reported;
-		expect(errors[0].code).toBe("EACCES");
-		expect(errors[0].path).toBe(file);
+		assert.strictEqual(errors[0].code, "EACCES");
+		assert.strictEqual(errors[0].path, file);
 		wp.close();
 	});
 
@@ -426,7 +444,10 @@ describe("ignorePermissionErrors", () => {
 			const isReady = ready(first);
 			first.watch({ directories: [dir] });
 			await isReady;
-			expect(firstErrors.map((err) => err.path)).toEqual([file]);
+			assert.deepStrictEqual(
+				firstErrors.map((err) => err.path),
+				[file],
+			);
 			return { file, dir, first, firstErrors };
 		};
 
@@ -440,7 +461,10 @@ describe("ignorePermissionErrors", () => {
 			await settle();
 			// a poll can fail again and report a new error, so look for the
 			// error the first watchpack got
-			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+			assert.strictEqual(
+				errors.filter((err) => err === firstErrors[0]).length,
+				1,
+			);
 		});
 
 		it("reports the errors in a directory to a watchpack that watches it later", async () => {
@@ -453,7 +477,10 @@ describe("ignorePermissionErrors", () => {
 			await settle();
 			// a poll can fail again and report a new error, so look for the
 			// error the first watchpack got
-			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+			assert.strictEqual(
+				errors.filter((err) => err === firstErrors[0]).length,
+				1,
+			);
 		});
 
 		it("reports the error of an unreadable directory to a watchpack that watches it later", async () => {
@@ -465,16 +492,20 @@ describe("ignorePermissionErrors", () => {
 			let isReady = ready(first);
 			first.watch({ directories: [dir] });
 			await isReady;
-			expect(firstErrors.map((err) => [err.code, err.path])).toEqual([
-				["EACCES", dir],
-			]);
+			assert.deepStrictEqual(
+				firstErrors.map((err) => [err.code, err.path]),
+				[["EACCES", dir]],
+			);
 			const late = await watchpack(options);
 			const errors = recordErrors(late);
 			isReady = ready(late);
 			late.watch({ directories: [dir] });
 			await isReady;
 			await settle();
-			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+			assert.strictEqual(
+				errors.filter((err) => err === firstErrors[0]).length,
+				1,
+			);
 		});
 
 		it("reports the errors in a subdirectory to a watchpack that watches the directory later", async () => {
@@ -489,14 +520,20 @@ describe("ignorePermissionErrors", () => {
 			let isReady = ready(first);
 			first.watch({ directories: [dir] });
 			await isReady;
-			expect(firstErrors.map((err) => err.path)).toEqual([file]);
+			assert.deepStrictEqual(
+				firstErrors.map((err) => err.path),
+				[file],
+			);
 			const late = await watchpack(options);
 			const errors = recordErrors(late);
 			isReady = ready(late);
 			late.watch({ directories: [dir] });
 			await isReady;
 			await settle();
-			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+			assert.strictEqual(
+				errors.filter((err) => err === firstErrors[0]).length,
+				1,
+			);
 		});
 
 		it("reports the error of a file to a watchpack that watches it later in another casing", async () => {
@@ -510,14 +547,20 @@ describe("ignorePermissionErrors", () => {
 			let isReady = ready(first);
 			first.watch({ directories: [dir] });
 			await isReady;
-			expect(firstErrors.map((err) => err.path)).toEqual([file]);
+			assert.deepStrictEqual(
+				firstErrors.map((err) => err.path),
+				[file],
+			);
 			const late = await watchpack(options);
 			const errors = recordErrors(late);
 			isReady = ready(late);
 			late.watch({ files: [path.join(dir, "a")] });
 			await isReady;
 			await settle();
-			expect(errors.filter((err) => err === firstErrors[0])).toHaveLength(1);
+			assert.strictEqual(
+				errors.filter((err) => err === firstErrors[0]).length,
+				1,
+			);
 		});
 
 		it("does not report an error again to the watchpack that got it", async () => {
@@ -528,13 +571,13 @@ describe("ignorePermissionErrors", () => {
 			await settle();
 			// A poll can fail again and report a new error, but the error the
 			// watchpack already got is not replayed to it.
-			expect(firstErrors[0].path).toBe(file);
-			expect(new Set(firstErrors).size).toBe(firstErrors.length);
+			assert.strictEqual(firstErrors[0].path, file);
+			assert.strictEqual(new Set(firstErrors).size, firstErrors.length);
 		});
 
 		it("does not report an error of an entry that can be read again", async () => {
 			const { file, first } = await scanFirst();
-			jest.restoreAllMocks();
+			restoreAllMocks();
 			const changed = new Promise((resolve) => {
 				first.once("change", resolve);
 			});
@@ -546,7 +589,7 @@ describe("ignorePermissionErrors", () => {
 			late.watch({ files: [file] });
 			await isReady;
 			await settle();
-			expect(errors).toEqual([]);
+			assert.deepStrictEqual(errors, []);
 		});
 
 		it("does not report an error with ignorePermissionErrors: true", async () => {
@@ -566,7 +609,7 @@ describe("ignorePermissionErrors", () => {
 			late.watch({ files: [file] });
 			await isReady;
 			await settle();
-			expect(errors).toEqual([]);
+			assert.deepStrictEqual(errors, []);
 		});
 	});
 });

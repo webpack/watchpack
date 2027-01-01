@@ -2,6 +2,7 @@
 /test/fixtures
 /playground/folder
 /coverage
+/lcov.info
 .DS_Store
 .eslintcache
 yarn.lock

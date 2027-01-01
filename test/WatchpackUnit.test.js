@@ -1,44 +1,48 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
+const { describe, it } = require("./helpers/runner");
 
 describe("Watchpack unit", () => {
 	it("should throw when ignored is an invalid value (number)", () => {
-		expect(
+		assert.throws(
 			() =>
 				new Watchpack({
 					// @ts-expect-error intentionally invalid
 					ignored: 123,
 				}),
-		).toThrow(/Invalid option for 'ignored'/);
+			/Invalid option for 'ignored'/,
+		);
 	});
 
 	it("should throw when ignored is an invalid value (object)", () => {
-		expect(
+		assert.throws(
 			() =>
 				new Watchpack({
 					// @ts-expect-error intentionally invalid
 					ignored: { not: "valid" },
 				}),
-		).toThrow(/Invalid option for 'ignored'/);
+			/Invalid option for 'ignored'/,
+		);
 	});
 
 	it("should use default options when none provided", () => {
 		const w = new Watchpack();
-		expect(w.aggregateTimeout).toBe(200);
-		expect(w.paused).toBe(false);
-		expect(w.startTime).toBeUndefined();
-		expect(w.watcherOptions.followSymlinks).toBe(false);
-		expect(typeof w.watcherOptions.ignored).toBe("function");
-		expect(w.watcherOptions.ignored("anything")).toBe(false);
+		assert.strictEqual(w.aggregateTimeout, 200);
+		assert.strictEqual(w.paused, false);
+		assert.strictEqual(w.startTime, undefined);
+		assert.strictEqual(w.watcherOptions.followSymlinks, false);
+		assert.strictEqual(typeof w.watcherOptions.ignored, "function");
+		assert.strictEqual(w.watcherOptions.ignored("anything"), false);
 		w.close();
 	});
 
 	it("should honour custom aggregateTimeout", () => {
 		const w = new Watchpack({ aggregateTimeout: 500 });
-		expect(w.aggregateTimeout).toBe(500);
+		assert.strictEqual(w.aggregateTimeout, 500);
 		w.close();
 	});
 
@@ -46,15 +50,18 @@ describe("Watchpack unit", () => {
 		const options = { aggregateTimeout: 100 };
 		const w1 = new Watchpack(options);
 		const w2 = new Watchpack(options);
-		expect(w1.watcherOptions).toBe(w2.watcherOptions);
+		assert.strictEqual(w1.watcherOptions, w2.watcherOptions);
 		w1.close();
 		w2.close();
 	});
 
 	it("should accept a RegExp ignored option", () => {
 		const w = new Watchpack({ ignored: /ignoredPattern/ });
-		expect(w.watcherOptions.ignored("/foo/ignoredPattern/bar")).toBe(true);
-		expect(w.watcherOptions.ignored("/foo/keep")).toBe(false);
+		assert.strictEqual(
+			w.watcherOptions.ignored("/foo/ignoredPattern/bar"),
+			true,
+		);
+		assert.strictEqual(w.watcherOptions.ignored("/foo/keep"), false);
 		w.close();
 	});
 
@@ -62,63 +69,69 @@ describe("Watchpack unit", () => {
 		/** @type {(entry: string) => boolean} */
 		const ignored = (entry) => entry.includes("skip");
 		const w = new Watchpack({ ignored });
-		expect(w.watcherOptions.ignored).toBe(ignored);
+		assert.strictEqual(w.watcherOptions.ignored, ignored);
 		w.close();
 	});
 
 	it("should treat empty ignored array as matching nothing", () => {
 		const w = new Watchpack({ ignored: [] });
-		expect(w.watcherOptions.ignored("any")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("any"), false);
 		w.close();
 	});
 
 	it("should treat array of empty strings as matching nothing", () => {
 		const w = new Watchpack({ ignored: ["", "", ""] });
-		expect(w.watcherOptions.ignored("any")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("any"), false);
 		w.close();
 	});
 
 	it("should treat empty ignored string as matching nothing", () => {
 		const w = new Watchpack({ ignored: "" });
-		expect(w.watcherOptions.ignored("any")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("any"), false);
 		w.close();
 	});
 
 	it("should combine multiple ignored globs", () => {
 		const w = new Watchpack({ ignored: ["**/foo", "**/bar"] });
-		expect(w.watcherOptions.ignored("/x/foo")).toBe(true);
-		expect(w.watcherOptions.ignored("/x/bar")).toBe(true);
-		expect(w.watcherOptions.ignored("/x/baz")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("/x/foo"), true);
+		assert.strictEqual(w.watcherOptions.ignored("/x/bar"), true);
+		assert.strictEqual(w.watcherOptions.ignored("/x/baz"), false);
 		w.close();
 	});
 
 	it("should normalize backslashes in paths against regex ignores", () => {
 		const w = new Watchpack({ ignored: "**/foo" });
-		expect(w.watcherOptions.ignored("C:\\x\\foo")).toBe(true);
+		assert.strictEqual(w.watcherOptions.ignored("C:\\x\\foo"), true);
 		w.close();
 	});
 
 	it("should accept a mixed array of globs and RegExps", () => {
 		const w = new Watchpack({ ignored: ["**/.cache", /generated/] });
-		expect(w.watcherOptions.ignored("/project/.cache")).toBe(true);
-		expect(w.watcherOptions.ignored("/project/.cache/file.js")).toBe(true);
-		expect(w.watcherOptions.ignored("/project/generated.js")).toBe(true);
-		expect(w.watcherOptions.ignored("/project/src/index.js")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("/project/.cache"), true);
+		assert.strictEqual(
+			w.watcherOptions.ignored("/project/.cache/file.js"),
+			true,
+		);
+		assert.strictEqual(w.watcherOptions.ignored("/project/generated.js"), true);
+		assert.strictEqual(
+			w.watcherOptions.ignored("/project/src/index.js"),
+			false,
+		);
 		w.close();
 	});
 
 	it("should accept an array containing only RegExps", () => {
 		const w = new Watchpack({ ignored: [/foo/, /bar/] });
-		expect(w.watcherOptions.ignored("/x/foo")).toBe(true);
-		expect(w.watcherOptions.ignored("/x/bar")).toBe(true);
-		expect(w.watcherOptions.ignored("/x/baz")).toBe(false);
+		assert.strictEqual(w.watcherOptions.ignored("/x/foo"), true);
+		assert.strictEqual(w.watcherOptions.ignored("/x/bar"), true);
+		assert.strictEqual(w.watcherOptions.ignored("/x/baz"), false);
 		w.close();
 	});
 
 	it("should normalize backslashes before testing RegExps in a mixed array", () => {
 		const w = new Watchpack({ ignored: ["**/foo", /\/bar$/] });
-		expect(w.watcherOptions.ignored("C:\\x\\foo")).toBe(true);
-		expect(w.watcherOptions.ignored("C:\\x\\bar")).toBe(true);
+		assert.strictEqual(w.watcherOptions.ignored("C:\\x\\foo"), true);
+		assert.strictEqual(w.watcherOptions.ignored("C:\\x\\bar"), true);
 		w.close();
 	});
 
@@ -126,15 +139,15 @@ describe("Watchpack unit", () => {
 		const w = new Watchpack();
 		// Just calling pause without any events should be a no-op
 		w.pause();
-		expect(w.paused).toBe(true);
+		assert.strictEqual(w.paused, true);
 		w.close();
 	});
 
 	it("getAggregated should return empty sets initially", () => {
 		const w = new Watchpack();
 		const { changes, removals } = w.getAggregated();
-		expect([...changes]).toEqual([]);
-		expect([...removals]).toEqual([]);
+		assert.deepStrictEqual([...changes], []);
+		assert.deepStrictEqual([...removals], []);
 		w.close();
 	});
 
@@ -144,15 +157,15 @@ describe("Watchpack unit", () => {
 		w.paused = false;
 		w._onChange("/tmp/a", 1, "/tmp/a", "change", "change");
 		w._onRemove("/tmp/b", "/tmp/b", "change");
-		expect(w.aggregateTimer).toBeDefined();
+		assert.notStrictEqual(w.aggregateTimer, undefined);
 		const { changes, removals } = w.getAggregated();
-		expect([...changes]).toEqual(["/tmp/a"]);
-		expect([...removals]).toEqual(["/tmp/b"]);
-		expect(w.aggregateTimer).toBeUndefined();
+		assert.deepStrictEqual([...changes], ["/tmp/a"]);
+		assert.deepStrictEqual([...removals], ["/tmp/b"]);
+		assert.strictEqual(w.aggregateTimer, undefined);
 		// Now subsequent getAggregated should be empty
 		const next = w.getAggregated();
-		expect([...next.changes]).toEqual([]);
-		expect([...next.removals]).toEqual([]);
+		assert.deepStrictEqual([...next.changes], []);
+		assert.deepStrictEqual([...next.removals], []);
 		w.close();
 	});
 
@@ -164,8 +177,8 @@ describe("Watchpack unit", () => {
 			emitted = true;
 		});
 		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
-		expect(emitted).toBe(false);
-		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
+		assert.strictEqual(emitted, false);
+		assert.strictEqual(w.aggregatedChanges.has("/tmp/file"), true);
 		w.close();
 	});
 
@@ -177,8 +190,8 @@ describe("Watchpack unit", () => {
 			emitted = true;
 		});
 		w._onRemove("/tmp/file", "/tmp/file", "change");
-		expect(emitted).toBe(false);
-		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(true);
+		assert.strictEqual(emitted, false);
+		assert.strictEqual(w.aggregatedRemovals.has("/tmp/file"), true);
 		w.close();
 	});
 
@@ -186,10 +199,10 @@ describe("Watchpack unit", () => {
 		const w = new Watchpack();
 		w.paused = true;
 		w._onRemove("/tmp/file", "/tmp/file", "change");
-		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(true);
+		assert.strictEqual(w.aggregatedRemovals.has("/tmp/file"), true);
 		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
-		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(false);
-		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
+		assert.strictEqual(w.aggregatedRemovals.has("/tmp/file"), false);
+		assert.strictEqual(w.aggregatedChanges.has("/tmp/file"), true);
 		w.close();
 	});
 
@@ -197,17 +210,17 @@ describe("Watchpack unit", () => {
 		const w = new Watchpack();
 		w.paused = true;
 		w._onChange("/tmp/file", 1, "/tmp/file", "change", "change");
-		expect(w.aggregatedChanges.has("/tmp/file")).toBe(true);
+		assert.strictEqual(w.aggregatedChanges.has("/tmp/file"), true);
 		w._onRemove("/tmp/file", "/tmp/file", "change");
-		expect(w.aggregatedChanges.has("/tmp/file")).toBe(false);
-		expect(w.aggregatedRemovals.has("/tmp/file")).toBe(true);
+		assert.strictEqual(w.aggregatedChanges.has("/tmp/file"), false);
+		assert.strictEqual(w.aggregatedRemovals.has("/tmp/file"), true);
 		w.close();
 	});
 
 	it("_onChange falls back to item when file is falsy", (done) => {
 		const w = new Watchpack({ aggregateTimeout: 50 });
 		w.on("change", (file) => {
-			expect(file).toBe("/tmp/item");
+			assert.strictEqual(file, "/tmp/item");
 			w.close();
 			done();
 		});
@@ -223,7 +236,7 @@ describe("Watchpack unit", () => {
 	it("_onRemove falls back to item when file is falsy", (done) => {
 		const w = new Watchpack({ aggregateTimeout: 50 });
 		w.on("remove", (file) => {
-			expect(file).toBe("/tmp/item");
+			assert.strictEqual(file, "/tmp/item");
 			w.close();
 			done();
 		});
@@ -240,12 +253,12 @@ describe("Watchpack unit", () => {
 		w._onChange("/tmp/change", 1, "/tmp/change", "change", "change");
 		w._onRemove("/tmp/remove", "/tmp/remove", "change");
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual(["/tmp/change"]);
-			expect([...removals]).toEqual(["/tmp/remove"]);
-			expect(w.aggregateTimer).toBeUndefined();
+			assert.deepStrictEqual([...changes], ["/tmp/change"]);
+			assert.deepStrictEqual([...removals], ["/tmp/remove"]);
+			assert.strictEqual(w.aggregateTimer, undefined);
 			// sets have been reset
-			expect(w.aggregatedChanges.size).toBe(0);
-			expect(w.aggregatedRemovals.size).toBe(0);
+			assert.strictEqual(w.aggregatedChanges.size, 0);
+			assert.strictEqual(w.aggregatedRemovals.size, 0);
 			w.close();
 			done();
 		});
@@ -255,26 +268,26 @@ describe("Watchpack unit", () => {
 	it("getTimes returns an empty prototype-less object with no watchers", () => {
 		const w = new Watchpack();
 		const times = w.getTimes();
-		expect(Object.getPrototypeOf(times)).toBeNull();
-		expect(Object.keys(times)).toEqual([]);
+		assert.strictEqual(Object.getPrototypeOf(times), null);
+		assert.deepStrictEqual(Object.keys(times), []);
 		w.close();
 	});
 
 	it("getTimeInfoEntries returns empty Map with no watchers", () => {
 		const w = new Watchpack();
 		const entries = w.getTimeInfoEntries();
-		expect(entries).toBeInstanceOf(Map);
-		expect(entries.size).toBe(0);
+		assert.ok(entries instanceof Map);
+		assert.strictEqual(entries.size, 0);
 		w.close();
 	});
 
 	it("getTimeInfoEntries gives one Map unless lazy is true", () => {
 		const w = new Watchpack();
-		expect(w.getTimeInfoEntries({ lazy: false })).toBeInstanceOf(Map);
+		assert.ok(w.getTimeInfoEntries({ lazy: false }) instanceof Map);
 		const { fileTimeInfoEntries, contextTimeInfoEntries } =
 			w.getTimeInfoEntries({ lazy: true });
-		expect(fileTimeInfoEntries).toBeInstanceOf(Map);
-		expect(contextTimeInfoEntries).toBeInstanceOf(Map);
+		assert.ok(fileTimeInfoEntries instanceof Map);
+		assert.ok(contextTimeInfoEntries instanceof Map);
 		w.close();
 	});
 
@@ -283,8 +296,8 @@ describe("Watchpack unit", () => {
 		const files = new Map();
 		const dirs = new Map();
 		w.collectTimeInfoEntries(files, dirs);
-		expect(files.size).toBe(0);
-		expect(dirs.size).toBe(0);
+		assert.strictEqual(files.size, 0);
+		assert.strictEqual(dirs.size, 0);
 		w.close();
 	});
 
@@ -293,16 +306,16 @@ describe("Watchpack unit", () => {
 		w.close();
 		// Idempotent close
 		w.close();
-		expect(w.paused).toBe(true);
+		assert.strictEqual(w.paused, true);
 	});
 
 	it("close() clears a running aggregate timer", () => {
 		const w = new Watchpack({ aggregateTimeout: 100000 });
 		w._onChange("/tmp/a", 1, "/tmp/a", "change", "change");
-		expect(w.aggregateTimer).toBeDefined();
+		assert.notStrictEqual(w.aggregateTimer, undefined);
 		w.close();
 		// timer is cleared by close
-		expect(w.paused).toBe(true);
+		assert.strictEqual(w.paused, true);
 	});
 });
 
@@ -331,30 +344,30 @@ describe("Watchpack internal watcher classes", () => {
 		const file = path.join(__dirname, "fixtures", "nonexistent-xxx");
 		w.watch([file], []);
 		const fw = ensure(w.fileWatchers.get(file));
-		expect(fw.files).toEqual([file]);
+		assert.deepStrictEqual(fw.files, [file]);
 
 		// Single -> same single: no-op branch
 		fw.update(file);
-		expect(fw.files).toEqual([file]);
+		assert.deepStrictEqual(fw.files, [file]);
 
 		// Single -> single (different): replace in place
 		fw.update(`${file}-b`);
-		expect(fw.files).toEqual([`${file}-b`]);
+		assert.deepStrictEqual(fw.files, [`${file}-b`]);
 
 		// Single -> array: length differs, go to array branch
 		fw.update([`${file}-b`, `${file}-c`]);
-		expect(fw.files).toEqual([`${file}-b`, `${file}-c`]);
+		assert.deepStrictEqual(fw.files, [`${file}-b`, `${file}-c`]);
 
 		// Array -> array
 		fw.update([`${file}-b`, `${file}-d`]);
-		expect(fw.files).toEqual([`${file}-b`, `${file}-d`]);
+		assert.deepStrictEqual(fw.files, [`${file}-b`, `${file}-d`]);
 
 		// Array -> single: length !== 1, replace with [single]
 		fw.update(`${file}-e`);
-		expect(fw.files).toEqual([`${file}-e`]);
+		assert.deepStrictEqual(fw.files, [`${file}-e`]);
 
 		// Reference the fakeWatcher to avoid unused-var lint
-		expect(fakeWatcher).toBeDefined();
+		assert.notStrictEqual(fakeWatcher, undefined);
 		w.close();
 	});
 
@@ -363,22 +376,22 @@ describe("Watchpack internal watcher classes", () => {
 		const dir = path.join(__dirname, "fixtures", "dir-nonexistent-x");
 		w.watch([], [dir]);
 		const dw = ensure(w.directoryWatchers.get(dir));
-		expect(dw.directories).toEqual([dir]);
+		assert.deepStrictEqual(dw.directories, [dir]);
 
 		dw.update(dir);
-		expect(dw.directories).toEqual([dir]);
+		assert.deepStrictEqual(dw.directories, [dir]);
 
 		dw.update(`${dir}-b`);
-		expect(dw.directories).toEqual([`${dir}-b`]);
+		assert.deepStrictEqual(dw.directories, [`${dir}-b`]);
 
 		dw.update([`${dir}-b`, `${dir}-c`]);
-		expect(dw.directories).toEqual([`${dir}-b`, `${dir}-c`]);
+		assert.deepStrictEqual(dw.directories, [`${dir}-b`, `${dir}-c`]);
 
 		dw.update([`${dir}-b`, `${dir}-d`]);
-		expect(dw.directories).toEqual([`${dir}-b`, `${dir}-d`]);
+		assert.deepStrictEqual(dw.directories, [`${dir}-b`, `${dir}-d`]);
 
 		dw.update(`${dir}-e`);
-		expect(dw.directories).toEqual([`${dir}-e`]);
+		assert.deepStrictEqual(dw.directories, [`${dir}-e`]);
 
 		w.close();
 	});
@@ -395,7 +408,7 @@ describe("Watchpack internal watcher classes", () => {
 			removeCount++;
 		});
 		fw.watcher.emit("initial-missing", "scan (missing)");
-		expect(removeCount).toBe(2);
+		assert.strictEqual(removeCount, 2);
 		w.close();
 	});
 
@@ -410,7 +423,7 @@ describe("Watchpack internal watcher classes", () => {
 			changeCount++;
 		});
 		fw.watcher.emit("change", Date.now(), "change", false, "change");
-		expect(changeCount).toBe(2);
+		assert.strictEqual(changeCount, 2);
 		w.close();
 	});
 
@@ -426,7 +439,7 @@ describe("Watchpack internal watcher classes", () => {
 		});
 		/** @type {import("events").EventEmitter} */
 		(fw.watcher).emit("remove", "remove");
-		expect(removeCount).toBe(2);
+		assert.strictEqual(removeCount, 2);
 		w.close();
 	});
 
@@ -438,7 +451,10 @@ describe("Watchpack internal watcher classes", () => {
 		w.watch([], [dirA, dirB]);
 		const dw = ensure(w.directoryWatchers.get(dirA));
 		// Two entries with same key become an array
-		expect(Array.isArray(dw.directories) ? dw.directories.length : 1).toBe(2);
+		assert.strictEqual(
+			Array.isArray(dw.directories) ? dw.directories.length : 1,
+			2,
+		);
 		w.close();
 	});
 
@@ -448,7 +464,10 @@ describe("Watchpack internal watcher classes", () => {
 		// Three identical entries exercise the Array.isArray -> push branch
 		w.watch([], [dir, dir, dir]);
 		const dw = ensure(w.directoryWatchers.get(dir));
-		expect(Array.isArray(dw.directories) ? dw.directories.length : 1).toBe(3);
+		assert.strictEqual(
+			Array.isArray(dw.directories) ? dw.directories.length : 1,
+			3,
+		);
 		w.close();
 	});
 
@@ -456,14 +475,14 @@ describe("Watchpack internal watcher classes", () => {
 		const w = new Watchpack();
 		const target = path.join(__dirname, "fixtures", "dir-toggle");
 		w.watch([], [target]);
-		expect(w.directoryWatchers.has(target)).toBe(true);
+		assert.strictEqual(w.directoryWatchers.has(target), true);
 		// Now watch same path as a file only, clearing directory watcher
 		w.watch([target], []);
-		expect(w.directoryWatchers.has(target)).toBe(false);
-		expect(w.fileWatchers.has(target)).toBe(true);
+		assert.strictEqual(w.directoryWatchers.has(target), false);
+		assert.strictEqual(w.fileWatchers.has(target), true);
 		// Then stop watching the file
 		w.watch([], []);
-		expect(w.fileWatchers.has(target)).toBe(false);
+		assert.strictEqual(w.fileWatchers.has(target), false);
 		w.close();
 	});
 
@@ -490,12 +509,12 @@ describe("Watchpack internal watcher classes", () => {
 				missing: [missing],
 			});
 			// Missing is part of the internal state
-			expect(w._missing.has(missing)).toBe(true);
+			assert.strictEqual(w._missing.has(missing), true);
 			w.close();
 		});
 	} else {
 		it("followSymlinks (symlinks not supported in this environment)", () => {
-			expect(symlinksSupported).toBe(false);
+			assert.strictEqual(symlinksSupported, false);
 		});
 	}
 
@@ -516,15 +535,15 @@ describe("Watchpack internal watcher classes", () => {
 		});
 
 		dw.watcher.emit("change", "file-a", Date.now(), "change", false, "change");
-		expect(changeCount).toBe(2);
+		assert.strictEqual(changeCount, 2);
 
 		dw.watcher.emit("initial-missing", "scan (missing)");
-		expect(removeCount).toBe(2);
+		assert.strictEqual(removeCount, 2);
 
 		removeCount = 0;
 		/** @type {import("events").EventEmitter} */
 		(dw.watcher).emit("remove", "remove");
-		expect(removeCount).toBe(2);
+		assert.strictEqual(removeCount, 2);
 
 		w.close();
 	});

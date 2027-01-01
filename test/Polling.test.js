@@ -1,13 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(15000);
+setDefaultTimeout(15000);
 
 describe("polled Watchpack", () => {
 	beforeEach((done) => {
@@ -23,7 +31,7 @@ describe("polled Watchpack", () => {
 			aggregateTimeout: 100,
 			poll: true,
 		});
-		expect(w.watcherOptions.poll).toBe(true);
+		assert.strictEqual(w.watcherOptions.poll, true);
 		w.watch([], []);
 		testHelper.tick(300, () => {
 			w.close();
@@ -36,7 +44,7 @@ describe("polled Watchpack", () => {
 			aggregateTimeout: 100,
 			poll: 200,
 		});
-		expect(w.watcherOptions.poll).toBe(200);
+		assert.strictEqual(w.watcherOptions.poll, 200);
 		w.watch([], []);
 		testHelper.tick(300, () => {
 			w.close();
@@ -52,7 +60,7 @@ describe("polled Watchpack", () => {
 				poll: 150,
 			});
 			w.once("aggregated", (changes) => {
-				expect([...changes]).toContain(path.join(fixtures, "a"));
+				assert.ok([...changes].includes(path.join(fixtures, "a")));
 				w.close();
 				done();
 			});
@@ -72,7 +80,7 @@ describe("polled Watchpack", () => {
 			});
 			w.on("aggregated", (_changes, removals) => {
 				if (!removals.has(path.join(fixtures, "a"))) return;
-				expect([...removals]).toContain(path.join(fixtures, "a"));
+				assert.ok([...removals].includes(path.join(fixtures, "a")));
 				w.close();
 				done();
 			});

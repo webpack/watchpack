@@ -1,8 +1,16 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 
@@ -10,7 +18,7 @@ const IS_OSX = require("os").platform() === "darwin";
 
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -139,7 +147,7 @@ describe("depth", () => {
 			const isReady = ready(wp);
 			wp.watch({ directories: [path.join(fixtures, "dir")] });
 			await isReady;
-			expect(watchedDirectories(wp)).toEqual(expected);
+			assert.deepStrictEqual(watchedDirectories(wp), expected);
 			wp.close();
 		}
 	});
@@ -158,11 +166,11 @@ describe("depth", () => {
 		const deep = path.join(dir, "sub", "deep");
 		try {
 			const times = wp.getTimes();
-			expect(times[a]).toBeDefined();
-			expect(times[deep]).toBeUndefined();
+			assert.notStrictEqual(times[a], undefined);
+			assert.strictEqual(times[deep], undefined);
 			const entries = wp.getTimeInfoEntries();
-			expect(entries.has(a)).toBe(true);
-			expect(entries.has(deep)).toBe(false);
+			assert.strictEqual(entries.has(a), true);
+			assert.strictEqual(entries.has(deep), false);
 		} finally {
 			wp.close();
 		}
@@ -185,8 +193,8 @@ describe("depth", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 500);
 		});
-		expect(events).toEqual([`add-dir ${path.join("dir", "sub")}`]);
-		expect(watchedDirectories(wp)).toEqual(["dir"]);
+		assert.deepStrictEqual(events, [`add-dir ${path.join("dir", "sub")}`]);
+		assert.deepStrictEqual(watchedDirectories(wp), ["dir"]);
 		wp.close();
 	});
 
@@ -200,13 +208,16 @@ describe("depth", () => {
 		let isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual(["dir", path.join("dir", "sub")]);
+		assert.deepStrictEqual(watchedDirectories(wp), [
+			"dir",
+			path.join("dir", "sub"),
+		]);
 
 		// one level below the subdirectory, two below the directory
 		isReady = ready(wp);
 		wp.watch({ directories: [dir, sub] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual([
+		assert.deepStrictEqual(watchedDirectories(wp), [
 			"dir",
 			path.join("dir", "sub"),
 			path.join("dir", "sub", "deep"),
@@ -218,12 +229,15 @@ describe("depth", () => {
 			wp.once("aggregated", (changes) => resolve(changes));
 		});
 		testHelper.file(path.join("dir", "sub", "deep", "a"));
-		expect(await aggregated).toEqual(new Set([sub]));
+		assert.deepStrictEqual(await aggregated, new Set([sub]));
 
 		isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual(["dir", path.join("dir", "sub")]);
+		assert.deepStrictEqual(watchedDirectories(wp), [
+			"dir",
+			path.join("dir", "sub"),
+		]);
 		wp.close();
 	});
 
@@ -243,12 +257,12 @@ describe("depth", () => {
 		let isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual(levels);
+		assert.deepStrictEqual(watchedDirectories(wp), levels);
 
 		isReady = ready(wp);
 		wp.watch({ directories: [dir, sub] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual([
+		assert.deepStrictEqual(watchedDirectories(wp), [
 			...levels,
 			path.join("dir", "sub", "deep", "deeper"),
 		]);
@@ -256,7 +270,7 @@ describe("depth", () => {
 		isReady = ready(wp);
 		wp.watch({ directories: [dir] });
 		await isReady;
-		expect(watchedDirectories(wp)).toEqual(levels);
+		assert.deepStrictEqual(watchedDirectories(wp), levels);
 		wp.close();
 	});
 
@@ -333,7 +347,7 @@ describe("depth", () => {
 		const aggregated = nextAggregated(wp, 5000);
 		testHelper.file(path.join("out", "target"));
 		await changed;
-		expect(await aggregated).toEqual(new Set([dir]));
+		assert.deepStrictEqual(await aggregated, new Set([dir]));
 		wp.close();
 	});
 
@@ -375,7 +389,7 @@ describe("depth", () => {
 		});
 		const aggregated = nextAggregated(wp, 5000);
 		testHelper.file(path.join("target", "f"));
-		expect(await aggregated).toEqual(new Set([b]));
+		assert.deepStrictEqual(await aggregated, new Set([b]));
 		wp.close();
 	});
 
@@ -437,11 +451,12 @@ describe("depth", () => {
 		const aggregated = aggregatedWith(wpC, dirC, 5000);
 		testHelper.file(path.join("target", "f"));
 		const changes = await aggregated;
-		expect(changes).not.toBe("timeout");
+		assert.notStrictEqual(changes, "timeout");
 		// the events may also carry a late change of the root from the setup
-		expect(
+		assert.deepStrictEqual(
 			[.../** @type {Set<string>} */ (changes)].filter((item) => item !== root),
-		).toEqual([dirC]);
+			[dirC],
+		);
 		wpA.close();
 		wpC.close();
 	});
@@ -471,10 +486,11 @@ describe("depth", () => {
 			setTimeout(resolve, 300);
 		});
 
-		expect(events).toEqual([`add ${path.join("dir", "a")}`]);
-		expect(aggregated.map((changes) => [...changes])).toEqual([
-			[path.join(fixtures, "dir")],
-		]);
+		assert.deepStrictEqual(events, [`add ${path.join("dir", "a")}`]);
+		assert.deepStrictEqual(
+			aggregated.map((changes) => [...changes]),
+			[[path.join(fixtures, "dir")]],
+		);
 		wp.close();
 	});
 
@@ -500,7 +516,7 @@ describe("depth", () => {
 			setTimeout(resolve, 300);
 		});
 
-		expect(events).toEqual([`add ${path.join("dir", "sub", "a")}`]);
+		assert.deepStrictEqual(events, [`add ${path.join("dir", "sub", "a")}`]);
 		wp.close();
 	});
 
@@ -515,7 +531,8 @@ describe("depth", () => {
 		const isReady = ready(wp);
 		wp.watch([path.join(fixtures, "dir")], { startTime: 0 });
 		await isReady;
-		expect(events.sort()).toEqual(
+		assert.deepStrictEqual(
+			events.sort(),
 			[
 				"add-dir dir",
 				`add ${path.join("dir", "a")}`,
@@ -554,7 +571,7 @@ describe("depth", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp2.close();
 
 		testHelper.file(path.join("dir", "a"));
@@ -567,7 +584,7 @@ describe("depth", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual(["change dir"]);
+		assert.deepStrictEqual(events, ["change dir"]);
 		wp1.close();
 		wp3.close();
 	});
@@ -608,7 +625,7 @@ describe("depth", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual(["change dir"]);
+		assert.deepStrictEqual(events, ["change dir"]);
 		wp1.close();
 		wp2.close();
 	});
@@ -647,7 +664,7 @@ describe("depth", () => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 200);
 		});
-		expect(events).toEqual(["change dir"]);
+		assert.deepStrictEqual(events, ["change dir"]);
 		wp1.close();
 		wp2.close();
 	});

@@ -104,7 +104,18 @@ jobs:
       - run: npm ci
         if: matrix.node-version != '10.x' && matrix.node-version != '12.x' && matrix.node-version != '14.x' && matrix.node-version != '16.x' && matrix.node-version != '18.x'
 
+      # `node:test` runs the tests from Node.js 22, where `node --test` expands
+      # the glob of test files itself; older versions run them with Jest.
+      - run: npm install --no-save jest@^30
+        if: matrix.node-version == '20.x'
+
+      - run: npm run test:jest
+        if: contains(fromJSON('["10.x", "12.x", "14.x", "16.x", "18.x", "20.x"]'), matrix.node-version)
+        env:
+          WATCHPACK_POLLING: ${{ matrix.polling }}
+
       - run: npm run test:coverage
+        if: ${{ !contains(fromJSON('["10.x", "12.x", "14.x", "16.x", "18.x", "20.x"]'), matrix.node-version) }}
         env:
           WATCHPACK_POLLING: ${{ matrix.polling }}
 

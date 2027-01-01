@@ -1,14 +1,22 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const watchEventSource = require("../lib/watchEventSource");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 describe("watchEventSource", () => {
 	beforeEach((done) => {
@@ -20,16 +28,16 @@ describe("watchEventSource", () => {
 	});
 
 	it("exposes the internal watcher limit constant", () => {
-		expect(typeof watchEventSource.watcherLimit).toBe("number");
-		expect(watchEventSource.watcherLimit).toBeGreaterThan(0);
+		assert.strictEqual(typeof watchEventSource.watcherLimit, "number");
+		assert.ok(watchEventSource.watcherLimit > 0);
 	});
 
 	it("exposes a Watcher class extending EventEmitter", () => {
 		const { EventEmitter } = require("events");
 
-		expect(typeof watchEventSource.Watcher).toBe("function");
+		assert.strictEqual(typeof watchEventSource.Watcher, "function");
 		const w = new watchEventSource.Watcher();
-		expect(w).toBeInstanceOf(EventEmitter);
+		assert.ok(w instanceof EventEmitter);
 		// close before it is associated with any underlying watcher
 		// (fallback branch that removes from pendingWatchers)
 		// It is a pending watcher here since batch hasn't executed
@@ -47,7 +55,7 @@ describe("watchEventSource", () => {
 			w.on("change", () => {
 				if (done2) return;
 				done2 = true;
-				expect(done2).toBe(true);
+				assert.strictEqual(done2, true);
 				w.close();
 				done();
 			});
@@ -80,7 +88,7 @@ describe("watchEventSource", () => {
 			testHelper.tick(200, () => {
 				fs.writeFileSync(path.join(watched, "f"), "y", "utf8");
 				testHelper.tick(500, () => {
-					expect(countA + countB).toBeGreaterThan(0);
+					assert.ok(countA + countB > 0);
 					a.close();
 					b.close();
 					done();
@@ -94,14 +102,14 @@ describe("watchEventSource", () => {
 			path.join(fixtures, "definitely-not-here"),
 		);
 		w.on("error", (err) => {
-			expect(err).toBeDefined();
+			assert.notStrictEqual(err, undefined);
 			w.close();
 			done();
 		});
 	});
 
 	it("getNumberOfWatchers returns a non-negative count", () => {
-		expect(watchEventSource.getNumberOfWatchers()).toBeGreaterThanOrEqual(0);
+		assert.ok(watchEventSource.getNumberOfWatchers() >= 0);
 	});
 
 	it("batch propagates synchronous errors from the callback but still calls execute", () => {
@@ -109,18 +117,20 @@ describe("watchEventSource", () => {
 		const orig = watchEventSource.watch;
 		// Spy via patch: we reach execute() only by adding a pending watcher.
 		try {
-			expect(() =>
-				watchEventSource.batch(() => {
-					// Add a pending watcher
-					const handle = orig(path.join(fixtures, "batch-no-dir"));
-					executed = true;
-					// Close so execute doesn't actually create anything
-					handle.close();
-					throw new Error("boom");
-				}),
-			).toThrow("boom");
+			assert.throws(
+				() =>
+					watchEventSource.batch(() => {
+						// Add a pending watcher
+						const handle = orig(path.join(fixtures, "batch-no-dir"));
+						executed = true;
+						// Close so execute doesn't actually create anything
+						handle.close();
+						throw new Error("boom");
+					}),
+				/boom/,
+			);
 		} finally {
-			expect(executed).toBe(true);
+			assert.strictEqual(executed, true);
 		}
 	});
 });
@@ -149,7 +159,7 @@ describe("watchEventSource.createHandleChangeEvent", () => {
 			},
 		);
 		handle("change", "inner.txt");
-		expect(received).toEqual([["change", "inner.txt"]]);
+		assert.deepStrictEqual(received, [["change", "inner.txt"]]);
 	});
 
 	it("forwards rename events for relative filenames", () => {
@@ -165,10 +175,13 @@ describe("watchEventSource.createHandleChangeEvent", () => {
 			},
 		);
 		handle("rename", "inner.txt");
-		expect(received).toEqual([["rename", "inner.txt"]]);
+		assert.deepStrictEqual(received, [["rename", "inner.txt"]]);
 	});
 
 	it("suppresses self-rename events on non-osx platforms and emits EPERM", () => {
+		// `os.platform()` reads `process.platform`, so read it before the override
+		const isDarwin = require("os").platform() === "darwin";
+
 		const origPlatform =
 			/** @type {PropertyDescriptor} */
 			(Object.getOwnPropertyDescriptor(process, "platform"));
@@ -195,12 +208,12 @@ describe("watchEventSource.createHandleChangeEvent", () => {
 			);
 			handle("rename", path.resolve("/tmp/some-dir"));
 			// On linux the handler should have emitted an EPERM error and skipped
-			if (require("os").platform() !== "darwin") {
-				expect(errorSeen && errorSeen.code).toBe("EPERM");
-				expect(received).toEqual([]);
+			if (!isDarwin) {
+				assert.strictEqual(errorSeen && errorSeen.code, "EPERM");
+				assert.deepStrictEqual(received, []);
 			} else {
-				expect(errorSeen).toBeUndefined();
-				expect(received).toEqual([]);
+				assert.strictEqual(errorSeen, undefined);
+				assert.deepStrictEqual(received, []);
 			}
 		} finally {
 			Object.defineProperty(process, "platform", origPlatform);

@@ -1,9 +1,19 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const WatchpackTest = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	isolateModules,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -11,7 +21,7 @@ const testHelper = new TestHelper(fixtures);
 /** @typedef {import("../lib/index").Entry} Entry */
 /** @typedef {import("../lib/index").Changes} Changes */
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 describe("Watchpack", () => {
 	beforeEach((done) => {
@@ -28,12 +38,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -65,8 +75,8 @@ describe("Watchpack", () => {
 				testHelper.remove("a");
 				testHelper.tick(() => {
 					const { changes, removals } = w.getAggregated();
-					expect([...changes]).toEqual([path.join(fixtures, "b")]);
-					expect([...removals]).toEqual([path.join(fixtures, "a")]);
+					assert.deepStrictEqual([...changes], [path.join(fixtures, "b")]);
+					assert.deepStrictEqual([...removals], [path.join(fixtures, "a")]);
 					w.close();
 					done();
 				});
@@ -91,9 +101,9 @@ describe("Watchpack", () => {
 		testHelper.tick(() => {
 			testHelper.file("a");
 			testHelper.tick(1000, () => {
-				expect(changeEvents).toBe(0);
-				expect(aggregatedEvents).toBe(0);
-				expect(testHelper.getNumberOfWatchers()).toBe(0);
+				assert.strictEqual(changeEvents, 0);
+				assert.strictEqual(aggregatedEvents, 0);
+				assert.strictEqual(testHelper.getNumberOfWatchers(), 0);
 				w.close();
 				done();
 			});
@@ -117,9 +127,9 @@ describe("Watchpack", () => {
 		testHelper.tick(() => {
 			testHelper.file("a");
 			testHelper.tick(1000, () => {
-				expect(changeEvents).toBe(0);
-				expect(aggregatedEvents).toBe(0);
-				expect(testHelper.getNumberOfWatchers()).toBe(0);
+				assert.strictEqual(changeEvents, 0);
+				assert.strictEqual(aggregatedEvents, 0);
+				assert.strictEqual(testHelper.getNumberOfWatchers(), 0);
 				w.close();
 				done();
 			});
@@ -143,9 +153,9 @@ describe("Watchpack", () => {
 		testHelper.tick(() => {
 			testHelper.file("a");
 			testHelper.tick(1000, () => {
-				expect(changeEvents).toBe(0);
-				expect(aggregatedEvents).toBe(0);
-				expect(testHelper.getNumberOfWatchers()).toBe(0);
+				assert.strictEqual(changeEvents, 0);
+				assert.strictEqual(aggregatedEvents, 0);
+				assert.strictEqual(testHelper.getNumberOfWatchers(), 0);
 				w.close();
 				done();
 			});
@@ -163,18 +173,18 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes].sort()).toEqual([
+			assert.deepStrictEqual([...changes].sort(), [
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 			]);
-			expect(changeEvents).toEqual([
+			assert.deepStrictEqual(changeEvents, [
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 				path.join(fixtures, "a"),
 			]);
-			expect(Object.keys(w.getTimes()).sort()).toEqual([
+			assert.deepStrictEqual(Object.keys(w.getTimes()).sort(), [
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 			]);
@@ -210,8 +220,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "a")]);
 			w.close();
 			done();
 		});
@@ -243,9 +253,9 @@ describe("Watchpack", () => {
 			testHelper.tick(200, () => {
 				testHelper.file(path.join("dir", "a"));
 				testHelper.tick(1000, () => {
-					expect(changeEvents).toBe(0);
-					expect(aggregatedEvents).toBe(0);
-					expect(testHelper.getNumberOfWatchers()).toBe(0);
+					assert.strictEqual(changeEvents, 0);
+					assert.strictEqual(aggregatedEvents, 0);
+					assert.strictEqual(testHelper.getNumberOfWatchers(), 0);
 					w.close();
 					done();
 				});
@@ -272,8 +282,8 @@ describe("Watchpack", () => {
 			testHelper.tick(200, () => {
 				testHelper.file(path.join("dir", "a"));
 				testHelper.tick(1000, () => {
-					expect(changeEvents).toBe(0);
-					expect(aggregatedEvents).toBe(0);
+					assert.strictEqual(changeEvents, 0);
+					assert.strictEqual(aggregatedEvents, 0);
 					w.close();
 					done();
 				});
@@ -302,8 +312,8 @@ describe("Watchpack", () => {
 				testHelper.file(path.join("dir", ".cache", "a"));
 				testHelper.file(path.join("dir", "generated"));
 				testHelper.tick(1000, () => {
-					expect(changeEvents).toBe(0);
-					expect(aggregatedEvents).toBe(0);
+					assert.strictEqual(changeEvents, 0);
+					assert.strictEqual(aggregatedEvents, 0);
 					w.close();
 					done();
 				});
@@ -318,12 +328,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "dir", "watched"));
+			assert.strictEqual(file, path.join(fixtures, "dir", "watched"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -356,10 +366,10 @@ describe("Watchpack", () => {
 			changed.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect(changed).toEqual([path.join(fixtures, "dir", "watched")]);
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changed, [path.join(fixtures, "dir", "watched")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
 			// a function gets the path as it is, separators too
-			expect(tested).toContain(path.join(fixtures, "dir", "skipped"));
+			assert.ok(tested.includes(path.join(fixtures, "dir", "skipped")));
 			w.close();
 			done();
 		});
@@ -392,7 +402,7 @@ describe("Watchpack", () => {
 			changed.push(file);
 		});
 		w.on("aggregated", () => {
-			expect(changed).toEqual([path.join(fixtures, "dir", "c")]);
+			assert.deepStrictEqual(changed, [path.join(fixtures, "dir", "c")]);
 			w.close();
 			done();
 		});
@@ -412,14 +422,14 @@ describe("Watchpack", () => {
 	it("should not watch a file the only function of an ignored array ignores", (done) => {
 		const ignore = (/** @type {string} */ item) => path.basename(item) === "a";
 		const w = new WatchpackTest({ aggregateTimeout: 300, ignored: [ignore] });
-		expect(w.watcherOptions.ignored).toBe(ignore);
+		assert.strictEqual(w.watcherOptions.ignored, ignore);
 		/** @type {string[]} */
 		const changed = [];
 		w.on("change", (file) => {
 			changed.push(file);
 		});
 		w.on("aggregated", () => {
-			expect(changed).toEqual([path.join(fixtures, "dir", "b")]);
+			assert.deepStrictEqual(changed, [path.join(fixtures, "dir", "b")]);
 			w.close();
 			done();
 		});
@@ -447,13 +457,20 @@ describe("Watchpack", () => {
 				const w = new WatchpackTest({ ignored: array ? [regexp] : regexp });
 				try {
 					for (let i = 0; i < 4; i++) {
-						expect(w.watcherOptions.ignored("/node_modules/a")).toBe(true);
-						expect(w.watcherOptions.ignored("/node_modules/b")).toBe(true);
-						expect(w.watcherOptions.ignored("/a/node_modules/b")).toBe(
+						assert.strictEqual(
+							w.watcherOptions.ignored("/node_modules/a"),
+							true,
+						);
+						assert.strictEqual(
+							w.watcherOptions.ignored("/node_modules/b"),
+							true,
+						);
+						assert.strictEqual(
+							w.watcherOptions.ignored("/a/node_modules/b"),
 							!regexp.sticky,
 						);
-						expect(w.watcherOptions.ignored("/a/src/b")).toBe(false);
-						expect(regexp.lastIndex).toBe(2);
+						assert.strictEqual(w.watcherOptions.ignored("/a/src/b"), false);
+						assert.strictEqual(regexp.lastIndex, 2);
 					}
 				} finally {
 					w.close();
@@ -469,12 +486,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -491,12 +508,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -513,12 +530,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -539,9 +556,9 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect([...removals]).toEqual([]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual([...removals], []);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "a")]);
 			w.close();
 			done();
 		});
@@ -570,8 +587,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "a")]);
 			w.close();
 			done();
 		});
@@ -596,8 +613,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [
 				path.join(fixtures, "dir", "a"),
 				path.join(fixtures, "dir", "b"),
 				path.join(fixtures, "dir", "a"),
@@ -636,8 +653,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir", "sub")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir", "sub")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "sub")]);
 			w.close();
 			done();
 		});
@@ -661,8 +678,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "sub")]);
 			w.close();
 			done();
 		});
@@ -686,7 +703,7 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
 			w.close();
 			done();
 		});
@@ -712,8 +729,11 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir", "sub", "a")]);
-			expect([...removals]).toEqual([]);
+			assert.deepStrictEqual(
+				[...changes],
+				[path.join(fixtures, "dir", "sub", "a")],
+			);
+			assert.deepStrictEqual([...removals], []);
 			w.close();
 			done();
 		});
@@ -743,8 +763,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "sub")]);
 			w.close();
 			done();
 		});
@@ -769,8 +789,8 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [path.join(fixtures, "dir", "a")]);
 			w.close();
 			done();
 		});
@@ -798,8 +818,10 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [
+				path.join(fixtures, "dir", "sub", "a"),
+			]);
 			const times = w.getTimeInfoEntries();
 			const dir = /** @type {Entry} */ (times.get(path.join(fixtures, "dir")));
 			const sub =
@@ -808,10 +830,13 @@ describe("Watchpack", () => {
 			const a =
 				/** @type {Entry} */
 				(times.get(path.join(fixtures, "dir", "sub", "a")));
-			expect(typeof dir).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(dir, "safeTime")).toBe(true);
-			expect(sub.safeTime).toBeGreaterThanOrEqual(a.safeTime);
-			expect(dir.safeTime).toBeGreaterThanOrEqual(sub.safeTime);
+			assert.strictEqual(typeof dir, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(dir, "safeTime"),
+				true,
+			);
+			assert.ok(sub.safeTime >= a.safeTime);
+			assert.ok(dir.safeTime >= sub.safeTime);
 			w.close();
 			done();
 		});
@@ -836,8 +861,10 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [
+				path.join(fixtures, "dir", "sub", "a"),
+			]);
 			const files = new Map();
 			const directories = new Map();
 			w.collectTimeInfoEntries(files, directories);
@@ -847,24 +874,38 @@ describe("Watchpack", () => {
 			const subAsFile = files.get(path.join(fixtures, "dir", "sub"));
 			const a = files.get(path.join(fixtures, "dir", "sub", "a"));
 			const file = files.get(path.join(fixtures, "file"));
-			expect(typeof dir).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(dir, "safeTime")).toBe(true);
-			expect(typeof dirAsFile).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(dirAsFile, "safeTime")).toBe(
+			assert.strictEqual(typeof dir, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(dir, "safeTime"),
+				true,
+			);
+			assert.strictEqual(typeof dirAsFile, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(dirAsFile, "safeTime"),
 				false,
 			);
-			expect(typeof sub).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(sub, "safeTime")).toBe(true);
-			expect(typeof subAsFile).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(subAsFile, "safeTime")).toBe(
+			assert.strictEqual(typeof sub, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(sub, "safeTime"),
+				true,
+			);
+			assert.strictEqual(typeof subAsFile, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(subAsFile, "safeTime"),
 				false,
 			);
-			expect(typeof a).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(a, "safeTime")).toBe(true);
-			expect(Object.prototype.hasOwnProperty.call(a, "timestamp")).toBe(true);
-			expect(file).toBeNull();
-			expect(sub.safeTime).toBeGreaterThanOrEqual(a.safeTime);
-			expect(dir.safeTime).toBeGreaterThanOrEqual(sub.safeTime);
+			assert.strictEqual(typeof a, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(a, "safeTime"),
+				true,
+			);
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(a, "timestamp"),
+				true,
+			);
+			assert.strictEqual(file, null);
+			assert.ok(sub.safeTime >= a.safeTime);
+			assert.ok(dir.safeTime >= sub.safeTime);
 			w.close();
 			done();
 		});
@@ -889,26 +930,37 @@ describe("Watchpack", () => {
 			w.collectTimeInfoEntries(files, directories);
 			// fixtures should exist
 			const fixturesAsFile = files.get(path.join(fixtures));
-			expect(typeof fixturesAsFile).toBe("object");
+			assert.strictEqual(typeof fixturesAsFile, "object");
 			// dir should exist
 			const dirAsFile = files.get(path.join(fixtures, "dir"));
-			expect(typeof dirAsFile).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(dirAsFile, "safeTime")).toBe(
+			assert.strictEqual(typeof dirAsFile, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(dirAsFile, "safeTime"),
 				false,
 			);
 			// a should have timestamp
 			const a = files.get(path.join(fixtures, "dir", "sub", "a"));
-			expect(typeof a).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(a, "safeTime")).toBe(true);
-			expect(Object.prototype.hasOwnProperty.call(a, "timestamp")).toBe(true);
+			assert.strictEqual(typeof a, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(a, "safeTime"),
+				true,
+			);
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(a, "timestamp"),
+				true,
+			);
 			// sub should have timestamp
 			const sub = directories.get(path.join(fixtures, "dir", "sub"));
-			expect(typeof sub).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(sub, "safeTime")).toBe(true);
+			assert.strictEqual(typeof sub, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(sub, "safeTime"),
+				true,
+			);
 			// sub should exist as file
 			const subAsFile = files.get(path.join(fixtures, "dir", "sub"));
-			expect(typeof subAsFile).toBe("object");
-			expect(Object.prototype.hasOwnProperty.call(subAsFile, "safeTime")).toBe(
+			assert.strictEqual(typeof subAsFile, "object");
+			assert.strictEqual(
+				Object.prototype.hasOwnProperty.call(subAsFile, "safeTime"),
 				false,
 			);
 			w.close();
@@ -937,7 +989,7 @@ describe("Watchpack", () => {
 			aggregateTimeout: 1000,
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes].sort()).toEqual([
+			assert.deepStrictEqual([...changes].sort(), [
 				path.join(fixtures, "dir", "sub", "a"),
 				path.join(fixtures, "dir", "sub", "b"),
 			]);
@@ -970,11 +1022,11 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [
 				path.join(fixtures, "dir", "sub", "sub", "a"),
 			]);
-			expect(Object.keys(w.getTimes()).sort()).toEqual([
+			assert.deepStrictEqual(Object.keys(w.getTimes()).sort(), [
 				path.join(fixtures, "dir"),
 				path.join(fixtures, "dir", "sub"),
 				path.join(fixtures, "dir", "sub", "sub"),
@@ -1005,8 +1057,10 @@ describe("Watchpack", () => {
 			changeEvents.push(file);
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-			expect(changeEvents).toEqual([path.join(fixtures, "dir", "sub()", "a")]);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+			assert.deepStrictEqual(changeEvents, [
+				path.join(fixtures, "dir", "sub()", "a"),
+			]);
 			const times = w.getTimeInfoEntries();
 			const dir = /** @type {Entry} */ (times.get(path.join(fixtures, "dir")));
 			const sub =
@@ -1015,8 +1069,8 @@ describe("Watchpack", () => {
 			const a =
 				/** @type {Entry} */
 				(times.get(path.join(fixtures, "dir", "sub()", "a")));
-			expect(sub.safeTime).toBeGreaterThanOrEqual(a.safeTime);
-			expect(dir.safeTime).toBeGreaterThanOrEqual(sub.safeTime);
+			assert.ok(sub.safeTime >= a.safeTime);
+			assert.ok(dir.safeTime >= sub.safeTime);
 			w.close();
 			done();
 		});
@@ -1051,7 +1105,7 @@ describe("Watchpack", () => {
 				testHelper.tick(400, () => {
 					w.watch([path.join(fixtures, "a")], [], Date.now());
 					testHelper.tick(1000, () => {
-						expect(true).toBe(true);
+						assert.strictEqual(true, true);
 						w2.close();
 						w.close();
 						done();
@@ -1077,7 +1131,7 @@ describe("Watchpack", () => {
 				testHelper.tick(400, () => {
 					testHelper.file("a");
 					testHelper.tick(1000, () => {
-						expect(true).toBe(true);
+						assert.strictEqual(true, true);
 						w2.close();
 						w.close();
 						done();
@@ -1093,12 +1147,12 @@ describe("Watchpack", () => {
 		});
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBeGreaterThan(0);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.ok(changeEvents > 0);
 			w.close();
 			done();
 		});
@@ -1128,7 +1182,7 @@ describe("Watchpack", () => {
 					testHelper.tick(400, () => {
 						w.watch([path.join(fixtures, "a")], [], startTime);
 						testHelper.tick(1000, () => {
-							expect(true).toBe(true);
+							assert.strictEqual(true, true);
 							w.close();
 							w2.close();
 							done();
@@ -1144,12 +1198,12 @@ describe("Watchpack", () => {
 		const w = new WatchpackTest();
 		let changeEvents = 0;
 		w.on("change", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			changeEvents++;
 		});
 		w.on("aggregated", (changes) => {
-			expect([...changes]).toEqual([path.join(fixtures, "a")]);
-			expect(changeEvents).toBe(1);
+			assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+			assert.strictEqual(changeEvents, 1);
 			w.close();
 			w2.close();
 			done();
@@ -1176,8 +1230,8 @@ describe("Watchpack", () => {
 		const w2 = new WatchpackTest(options);
 		const w = new WatchpackTest(options);
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual([]);
-			expect([...removals]).toEqual([path.join(fixtures, "a")]);
+			assert.deepStrictEqual([...changes], []);
+			assert.deepStrictEqual([...removals], [path.join(fixtures, "a")]);
 			w.close();
 			w2.close();
 			done();
@@ -1209,22 +1263,22 @@ describe("Watchpack", () => {
 		const events = [];
 		w.on("remove", (file, type) => events.push(`remove ${type}`));
 		w.on("aggregated", () => events.push("aggregated"));
-		/** @type {jest.SpyInstance | undefined} */
+		/** @type {import("./helpers/runner").Mock | undefined} */
 		let now;
 		testHelper.tick(400, () => {
 			w2.watch([path.join(fixtures, "a")], []);
 			w2.once("remove", () => {
 				// every poll from now on finishes at the start time of `w`
 				const startTime = Date.now() + 100;
-				now = jest.spyOn(Date, "now").mockReturnValue(startTime);
+				now = spyOn(Date, "now").mockReturnValue(startTime);
 				testHelper.tick(200, () => {
 					w.watch([path.join(fixtures, "a")], [], startTime);
 					testHelper.tick(300, () => {
-						/** @type {jest.SpyInstance} */ (now).mockRestore();
+						/** @type {import("./helpers/runner").Mock} */ (now).mockRestore();
 						w.close();
 						w2.close();
 						try {
-							expect(events).toEqual([]);
+							assert.deepStrictEqual(events, []);
 							done();
 						} catch (err) {
 							done(err);
@@ -1256,7 +1310,9 @@ describe("Watchpack", () => {
 						w.close();
 						w2.close();
 						try {
-							expect(events).toEqual(["remove watch (missing on attach)"]);
+							assert.deepStrictEqual(events, [
+								"remove watch (missing on attach)",
+							]);
 							done();
 						} catch (err) {
 							done(err);
@@ -1298,7 +1354,7 @@ describe("Watchpack", () => {
 						w.close();
 						w2.close();
 						try {
-							expect(removed.size).toBe(count);
+							assert.strictEqual(removed.size, count);
 							done();
 						} catch (err) {
 							done(err);
@@ -1326,7 +1382,7 @@ describe("Watchpack", () => {
 					testHelper.tick(() => {
 						w.watch([path.join(fixtures, "a")], [], Date.now());
 						testHelper.tick(1000, () => {
-							expect(aggregatedEvents).toBe(0);
+							assert.strictEqual(aggregatedEvents, 0);
 							w.close();
 							w2.close();
 							done();
@@ -1345,12 +1401,12 @@ describe("Watchpack", () => {
 		});
 		let removeEvents = 0;
 		w.on("remove", (file) => {
-			expect(file).toBe(path.join(fixtures, "a"));
+			assert.strictEqual(file, path.join(fixtures, "a"));
 			removeEvents++;
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...removals]).toEqual([path.join(fixtures, "a")]);
-			expect(removeEvents).toBe(1);
+			assert.deepStrictEqual([...removals], [path.join(fixtures, "a")]);
+			assert.strictEqual(removeEvents, 1);
 			w.close();
 			done();
 		});
@@ -1376,21 +1432,21 @@ describe("Watchpack", () => {
 			removeEvents.push(file);
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect(step).toBe(6);
-			expect([...removals].sort()).toEqual([
+			assert.strictEqual(step, 6);
+			assert.deepStrictEqual([...removals].sort(), [
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 			]);
 			// @ts-expect-error for testing
 			if (!+process.env.WATCHPACK_POLLING) {
-				expect(removeEvents).toEqual([
+				assert.deepStrictEqual(removeEvents, [
 					path.join(fixtures, "a"),
 					path.join(fixtures, "b"),
 					path.join(fixtures, "a"),
 					path.join(fixtures, "b"),
 				]);
 			}
-			expect(Object.keys(w.getTimes()).sort()).toEqual([
+			assert.deepStrictEqual(Object.keys(w.getTimes()).sort(), [
 				path.join(fixtures, "a"),
 				path.join(fixtures, "b"),
 			]);
@@ -1454,7 +1510,7 @@ describe("Watchpack", () => {
 					missing: [path.join(fixtures, "dir", "c")],
 				});
 				testHelper.tick(2000, () => {
-					expect(true).toBe(true);
+					assert.strictEqual(true, true);
 					// no event fired
 					w.close();
 					done();
@@ -1495,7 +1551,7 @@ describe("Watchpack", () => {
 					startTime: Date.now(),
 				});
 				testHelper.tick(2000, () => {
-					expect(true).toBe(true);
+					assert.strictEqual(true, true);
 					// no event fired
 					w.close();
 					done();
@@ -1509,7 +1565,7 @@ describe("Watchpack", () => {
 		// stats seen during the scan can lower
 		/** @type {typeof WatchpackTest} */
 		let FreshWatchpack;
-		jest.isolateModules(() => {
+		isolateModules(() => {
 			FreshWatchpack = require("../lib");
 		});
 		testHelper.dir("dir");
@@ -1529,7 +1585,7 @@ describe("Watchpack", () => {
 			});
 			testHelper.tick(1000, () => {
 				w.close();
-				expect(changes).toEqual([]);
+				assert.deepStrictEqual(changes, []);
 				done();
 			});
 		});
@@ -1541,7 +1597,7 @@ describe("Watchpack", () => {
 		const second = Math.floor(Date.now() / 1000) * 1000 - 2000;
 		// replaced by a fresh copy, whose fs accuracy starts at 2000ms
 		let FreshWatchpack = WatchpackTest;
-		/** @type {jest.SpyInstance[]} */
+		/** @type {import("./helpers/runner").Mock[]} */
 		const spies = [];
 		testHelper.dir("dir");
 		testHelper.dir(path.join("dir", "sub"));
@@ -1563,12 +1619,12 @@ describe("Watchpack", () => {
 			}
 			return stats;
 		};
-		jest.isolateModules(() => {
+		isolateModules(() => {
 			const freshFs = require("graceful-fs");
 
 			const { lstat, lstatSync } = freshFs;
 			spies.push(
-				jest.spyOn(freshFs, "lstatSync").mockImplementation(
+				spyOn(freshFs, "lstatSync").mockImplementation(
 					/** @type {typeof freshFs.lstatSync} */ (
 						/** @type {unknown} */ (
 							/**
@@ -1579,7 +1635,7 @@ describe("Watchpack", () => {
 						)
 					),
 				),
-				jest.spyOn(freshFs, "lstat").mockImplementation(
+				spyOn(freshFs, "lstat").mockImplementation(
 					/** @type {typeof freshFs.lstat} */ (
 						/** @type {unknown} */ (
 							/**
@@ -1613,8 +1669,8 @@ describe("Watchpack", () => {
 			w.close();
 			for (const spy of spies) spy.mockRestore();
 			try {
-				expect(calls).toContain(sub);
-				expect(changes).toEqual([]);
+				assert.ok(calls.includes(sub));
+				assert.deepStrictEqual(changes, []);
 				done();
 			} catch (err) {
 				done(err);
@@ -1640,7 +1696,7 @@ describe("Watchpack", () => {
 			testHelper.tick(1000, () => {
 				testHelper.file("dir/c");
 				testHelper.tick(1000, () => {
-					expect(true).toBe(true);
+					assert.strictEqual(true, true);
 					// no event fired
 					w.close();
 					done();
@@ -1654,8 +1710,8 @@ describe("Watchpack", () => {
 			aggregateTimeout: 1000,
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual([]);
-			expect([...removals].sort()).toEqual([
+			assert.deepStrictEqual([...changes], []);
+			assert.deepStrictEqual([...removals].sort(), [
 				path.join(fixtures, "dir", "a"),
 				path.join(fixtures, "dir", "b"),
 			]);
@@ -1677,8 +1733,8 @@ describe("Watchpack", () => {
 			aggregateTimeout: 1000,
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes]).toEqual([]);
-			expect([...removals].sort()).toEqual([
+			assert.deepStrictEqual([...changes], []);
+			assert.deepStrictEqual([...removals].sort(), [
 				path.join(fixtures, "dir", "a"),
 				path.join(fixtures, "dir", "b"),
 			]);
@@ -1699,11 +1755,11 @@ describe("Watchpack", () => {
 			aggregateTimeout: 1000,
 		});
 		w.on("aggregated", (changes, removals) => {
-			expect([...changes].sort()).toEqual([
+			assert.deepStrictEqual([...changes].sort(), [
 				path.join(fixtures, "dir", "b"),
 				path.join(fixtures, "dir", "c"),
 			]);
-			expect([...removals]).toEqual([]);
+			assert.deepStrictEqual([...removals], []);
 			w.close();
 			done();
 		});
@@ -1747,7 +1803,7 @@ describe("Watchpack", () => {
 			testHelper.tick(300, () => {
 				testHelper.accessFile(path.join("dir", "a"));
 				testHelper.tick(1000, () => {
-					expect(true).toBe(true);
+					assert.strictEqual(true, true);
 					w.close();
 					done();
 				});
@@ -1760,7 +1816,7 @@ describe("Watchpack", () => {
 			aggregateTimeout: 1000,
 		});
 		w.on("aggregated", () => {
-			expect(true).toBe(false);
+			assert.strictEqual(true, false);
 			done(new Error("should not fire"));
 		});
 		testHelper.dir("dir");
@@ -1892,7 +1948,10 @@ describe("Watchpack", () => {
 					path.join(fixtures, "link2"),
 					[],
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link2")]);
+						assert.deepStrictEqual(
+							[...changes],
+							[path.join(fixtures, "link2")],
+						);
 						done();
 					},
 					() => {
@@ -1906,7 +1965,10 @@ describe("Watchpack", () => {
 					path.join(fixtures, "link2"),
 					[],
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link2")]);
+						assert.deepStrictEqual(
+							[...changes],
+							[path.join(fixtures, "link2")],
+						);
 						done();
 					},
 					() => {
@@ -1921,7 +1983,10 @@ describe("Watchpack", () => {
 					path.join(fixtures, "link2"),
 					[],
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link2")]);
+						assert.deepStrictEqual(
+							[...changes],
+							[path.join(fixtures, "link2")],
+						);
 						done();
 					},
 					() => {
@@ -1936,7 +2001,10 @@ describe("Watchpack", () => {
 					path.join(fixtures, "link2"),
 					[],
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link2")]);
+						assert.deepStrictEqual(
+							[...changes],
+							[path.join(fixtures, "link2")],
+						);
 						done();
 					},
 					() => {
@@ -1951,7 +2019,7 @@ describe("Watchpack", () => {
 					[],
 					path.join(fixtures, "link"),
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link")]);
+						assert.deepStrictEqual([...changes], [path.join(fixtures, "link")]);
 						done();
 					},
 					() => {
@@ -1965,7 +2033,7 @@ describe("Watchpack", () => {
 					[],
 					path.join(fixtures, "link"),
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link")]);
+						assert.deepStrictEqual([...changes], [path.join(fixtures, "link")]);
 						done();
 					},
 					() => {
@@ -1980,7 +2048,7 @@ describe("Watchpack", () => {
 					[],
 					path.join(fixtures, "link"),
 					(changes) => {
-						expect([...changes]).toEqual([path.join(fixtures, "link")]);
+						assert.deepStrictEqual([...changes], [path.join(fixtures, "link")]);
 						done();
 					},
 					() => {
@@ -2001,7 +2069,10 @@ describe("Watchpack", () => {
 						[],
 						path.join(fixtures, "a", "b"),
 						(changes) => {
-							expect([...changes]).toEqual([path.join(fixtures, "a", "b")]);
+							assert.deepStrictEqual(
+								[...changes],
+								[path.join(fixtures, "a", "b")],
+							);
 							done();
 						},
 						() => {
@@ -2023,7 +2094,10 @@ describe("Watchpack", () => {
 						[],
 						path.join(fixtures, "a", "b"),
 						(changes) => {
-							expect([...changes]).toEqual([path.join(fixtures, "a", "b")]);
+							assert.deepStrictEqual(
+								[...changes],
+								[path.join(fixtures, "a", "b")],
+							);
 							done();
 						},
 						() => {
@@ -2065,8 +2139,8 @@ describe("Watchpack", () => {
 								"inner",
 							);
 							const resolvedPath = path.join(fixtures, "ext_dir", "inner");
-							expect(fileChanges).toContain(symlinkPath);
-							expect(fileChanges).not.toContain(resolvedPath);
+							assert.ok(fileChanges.includes(symlinkPath));
+							assert.ok(!fileChanges.includes(resolvedPath));
 							w.close();
 							done();
 						});
@@ -2093,7 +2167,7 @@ describe("Watchpack", () => {
 						// `DirectoryWatcher`s. Without it, every recursion level adds
 						// a new entry and the size grows into the hundreds within
 						// a couple of seconds (locally observed: 2500+ at 2s).
-						expect(w.watcherManager.directoryWatchers.size).toBeLessThan(10);
+						assert.ok(w.watcherManager.directoryWatchers.size < 10);
 						w.close();
 						done();
 					});
@@ -2147,12 +2221,12 @@ describe("Watchpack", () => {
 								"inner",
 							);
 							const resolvedPath = path.join(fixtures, "ext_dir", "inner");
-							expect(fileChanges).toContain(symlinkPath);
-							expect(fileChanges).not.toContain(resolvedPath);
+							assert.ok(fileChanges.includes(symlinkPath));
+							assert.ok(!fileChanges.includes(resolvedPath));
 							// `ignored` must have been queried with the symlink-preserving
 							// path so the user's allowlist works as documented in #231.
-							expect(ignoredQueries).toContain(symlinkPath);
-							expect(ignoredQueries).not.toContain(resolvedPath);
+							assert.ok(ignoredQueries.includes(symlinkPath));
+							assert.ok(!ignoredQueries.includes(resolvedPath));
 							w.close();
 							done();
 						});
@@ -2163,12 +2237,12 @@ describe("Watchpack", () => {
 			describe("path that is not a directory yet", () => {
 				const fs = require("fs");
 
-				/** @type {jest.SpyInstance} */
+				/** @type {import("./helpers/runner").Mock} */
 				let watchSpy;
 
 				beforeEach(() => {
 					testHelper.symlinkDir("dangling", "missing");
-					watchSpy = jest.spyOn(fs, "watch");
+					watchSpy = spyOn(fs, "watch");
 				});
 
 				afterEach(() => {
@@ -2187,7 +2261,7 @@ describe("Watchpack", () => {
 					w.watch([file], [link]);
 					testHelper.tick(1000, () => {
 						// each attempt fails while the target is missing
-						expect(watchSpy.mock.calls.length).toBeLessThan(20);
+						assert.ok(watchSpy.mock.calls.length < 20);
 						testHelper.dir("missing");
 						testHelper.file(path.join("missing", "file"));
 					});
@@ -2208,7 +2282,7 @@ describe("Watchpack", () => {
 						testHelper.tick(1500, () => {
 							const calls = watchSpy.mock.calls.length;
 							testHelper.tick(1500, () => {
-								expect(watchSpy).toHaveBeenCalledTimes(calls);
+								assert.strictEqual(watchSpy.mock.calls.length, calls);
 								testHelper.dir("dangling");
 								testHelper.file(path.join("dangling", "file"));
 							});
@@ -2228,7 +2302,7 @@ describe("Watchpack", () => {
 					testHelper.tick(200, () => {
 						testHelper.file("x");
 						testHelper.tick(1000, () => {
-							expect(watchSpy.mock.calls.length).toBeLessThan(20);
+							assert.ok(watchSpy.mock.calls.length < 20);
 							testHelper.remove("x");
 							testHelper.dir("x");
 							testHelper.file(path.join("x", "file"));
@@ -2243,7 +2317,7 @@ describe("Watchpack", () => {
 						w.close();
 						const calls = watchSpy.mock.calls.length;
 						testHelper.tick(1500, () => {
-							expect(watchSpy).toHaveBeenCalledTimes(calls);
+							assert.strictEqual(watchSpy.mock.calls.length, calls);
 							done();
 						});
 					});
@@ -2252,7 +2326,7 @@ describe("Watchpack", () => {
 		});
 	} else {
 		it("symlinks", () => {
-			expect(true).toBe(true);
+			assert.strictEqual(true, true);
 		});
 	}
 });

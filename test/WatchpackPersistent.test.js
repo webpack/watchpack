@@ -1,15 +1,23 @@
 "use strict";
 
+const assert = require("assert");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 // CI sets "false" for native watching, as the library reads it
 const POLLING =
@@ -166,11 +174,10 @@ describe("persistent option", () => {
 	it("is true unless set to false", () => {
 		const options = [{}, { persistent: true }, { persistent: false }];
 		const wps = options.map((option) => new Watchpack(option));
-		expect(wps.map((wp) => wp.watcherOptions.persistent)).toEqual([
-			true,
-			true,
-			false,
-		]);
+		assert.deepStrictEqual(
+			wps.map((wp) => wp.watcherOptions.persistent),
+			[true, true, false],
+		);
 		for (const wp of wps) wp.close();
 	});
 });
@@ -192,33 +199,36 @@ describe("persistent option in a child process", () => {
 	});
 
 	it("keeps the process running by default", async () => {
-		expect(await run([true])).toEqual({ ready: true, exited: false });
+		assert.deepStrictEqual(await run([true]), { ready: true, exited: false });
 	});
 
 	it("lets the process exit with persistent: false, even with a pending aggregated event", async () => {
-		expect(await run([false])).toEqual({ ready: true, exited: true });
+		assert.deepStrictEqual(await run([false]), { ready: true, exited: true });
 	});
 
 	it("keeps the process running while another watcher of the same directory is persistent", async () => {
-		expect(await run([false, true])).toEqual({ ready: true, exited: false });
+		assert.deepStrictEqual(await run([false, true]), {
+			ready: true,
+			exited: false,
+		});
 	});
 
 	it("lets the process exit with persistent: false, even with a removal held by atomic", async () => {
-		expect(await run([false], -1, atomicChild)).toEqual({
+		assert.deepStrictEqual(await run([false], -1, atomicChild), {
 			ready: true,
 			exited: true,
 		});
 	});
 
 	it("lets the process exit with persistent: false, even with a change held by awaitWriteFinish", async () => {
-		expect(await run([false], -1, awaitWriteFinishChild)).toEqual({
+		assert.deepStrictEqual(await run([false], -1, awaitWriteFinishChild), {
 			ready: true,
 			exited: true,
 		});
 	});
 
 	it("lets the process exit once the persistent watcher of the same directory is closed", async () => {
-		expect(await run([true, false], 200)).toEqual({
+		assert.deepStrictEqual(await run([true, false], 200), {
 			ready: true,
 			exited: true,
 		});

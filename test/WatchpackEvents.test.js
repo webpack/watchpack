@@ -1,11 +1,20 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const gracefulFs = require("graceful-fs");
 const Watchpack = require("../lib");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher").ChangeKind} ChangeKind */
 
@@ -22,7 +31,7 @@ try {
 	// no symlinks here
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -96,15 +105,15 @@ describe("Watchpack events", () => {
 			await waitFor(() => find(kind, path.join("dir", name)) !== undefined);
 		}
 		wp.close();
-		expect(find("add", path.join("dir", "a"))).toBeDefined();
-		expect(find("change", path.join("dir", "a"))).toBeDefined();
-		expect(find("add-dir", path.join("dir", "sub"))).toBeDefined();
-		expect(find("unlink", path.join("dir", "a"))).toEqual([
+		assert.notStrictEqual(find("add", path.join("dir", "a")), undefined);
+		assert.notStrictEqual(find("change", path.join("dir", "a")), undefined);
+		assert.notStrictEqual(find("add-dir", path.join("dir", "sub")), undefined);
+		assert.deepStrictEqual(find("unlink", path.join("dir", "a")), [
 			"unlink",
 			path.join("dir", "a"),
 			null,
 		]);
-		expect(find("unlink-dir", path.join("dir", "sub"))).toEqual([
+		assert.deepStrictEqual(find("unlink-dir", path.join("dir", "sub")), [
 			"unlink-dir",
 			path.join("dir", "sub"),
 			null,
@@ -135,7 +144,7 @@ describe("Watchpack events", () => {
 		];
 		await waitFor(() => expected.every((event) => events.includes(event)));
 		wp.close();
-		expect(events).toEqual(expect.arrayContaining(expected));
+		assert.ok(expected.every((item) => events.includes(item)));
 	});
 
 	it("reports the old files of a directory moved in, despite startTime", async () => {
@@ -161,7 +170,7 @@ describe("Watchpack events", () => {
 		];
 		await waitFor(() => expected.every((event) => events.includes(event)));
 		wp.close();
-		expect(events).toEqual(expect.arrayContaining(expected));
+		assert.ok(expected.every((item) => events.includes(item)));
 	});
 
 	it("reports the content of a new directory that another watcher scanned first", async () => {
@@ -195,7 +204,7 @@ describe("Watchpack events", () => {
 		await waitFor(() => expected.every((event) => events.includes(event)));
 		parent.close();
 		other.close();
-		expect(events).toEqual(expect.arrayContaining(expected));
+		assert.ok(expected.every((item) => events.includes(item)));
 	});
 
 	it("replays no nested directory that is gone but not yet rescanned", async () => {
@@ -220,8 +229,11 @@ describe("Watchpack events", () => {
 		const directories = [];
 		dir.collectScanned(files, directories);
 		wp.close();
-		expect([...files.keys()]).toEqual([path.join(fixtures, "d", "old")]);
-		expect(directories).toEqual([]);
+		assert.deepStrictEqual(
+			[...files.keys()],
+			[path.join(fixtures, "d", "old")],
+		);
+		assert.deepStrictEqual(directories, []);
 	});
 
 	it("passes the change kind for a watched file", async () => {
@@ -239,8 +251,8 @@ describe("Watchpack events", () => {
 		testHelper.file("a");
 		await waitFor(() => kinds.includes("change"));
 		wp.close();
-		expect(kinds[0]).toBe("add");
-		expect(kinds).toContain("change");
+		assert.strictEqual(kinds[0], "add");
+		assert.ok(kinds.includes("change"));
 	});
 
 	it("emits ready after the initial scan, with the time info complete", async () => {
@@ -261,10 +273,10 @@ describe("Watchpack events", () => {
 		// a listener added after `watch()` still hears it
 		await ready(wp);
 		const entries = wp.getTimeInfoEntries();
-		expect(entries.get(path.join(fixtures, "a"))).toBeTruthy();
-		expect(entries.get(path.join(fixtures, "dir", "sub", "deep"))).toBeTruthy();
+		assert.ok(entries.get(path.join(fixtures, "a")));
+		assert.ok(entries.get(path.join(fixtures, "dir", "sub", "deep")));
 		await tick(100);
-		expect(readyCount).toBe(1);
+		assert.strictEqual(readyCount, 1);
 		wp.close();
 	});
 
@@ -279,10 +291,10 @@ describe("Watchpack events", () => {
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		await tick(300);
-		expect(readyCount).toBe(1);
+		assert.strictEqual(readyCount, 1);
 		wp.watch({ directories: [path.join(fixtures, "dir")] });
 		await tick(300);
-		expect(readyCount).toBe(2);
+		assert.strictEqual(readyCount, 2);
 		wp.close();
 	});
 
@@ -312,8 +324,8 @@ describe("Watchpack events", () => {
 		await waitFor(() => complete.length > 0);
 		await tick(300);
 		wp.close();
-		expect(replaced).toBe(true);
-		expect(complete).toEqual([true]);
+		assert.strictEqual(replaced, true);
+		assert.deepStrictEqual(complete, [true]);
 	});
 
 	it("emits ready once for a watch() repeated from a listener during the scan", async () => {
@@ -335,8 +347,8 @@ describe("Watchpack events", () => {
 		await waitFor(() => readyCount > 0);
 		await tick(300);
 		wp.close();
-		expect(repeated).toBe(true);
-		expect(readyCount).toBe(1);
+		assert.strictEqual(repeated, true);
+		assert.strictEqual(readyCount, 1);
 	});
 
 	it("waits for a nested directory that appears while another is scanned", async () => {
@@ -350,7 +362,7 @@ describe("Watchpack events", () => {
 		const { readdir } = gracefulFs;
 		/** @type {Map<string, () => void>} */
 		const held = new Map();
-		const readdirSpy = jest.spyOn(gracefulFs, "readdir").mockImplementation(
+		const readdirSpy = spyOn(gracefulFs, "readdir").mockImplementation(
 			/** @type {typeof gracefulFs.readdir} */ (
 				/** @type {unknown} */ (
 					/**
@@ -381,11 +393,11 @@ describe("Watchpack events", () => {
 			await waitFor(() => held.has(two));
 			/** @type {() => void} */ (held.get(one))();
 			await tick(200);
-			expect(readyCount).toBe(0);
+			assert.strictEqual(readyCount, 0);
 			/** @type {() => void} */ (held.get(two))();
 			await waitFor(() => readyCount > 0);
-			expect(readyCount).toBe(1);
-			expect(wp.getTimeInfoEntries().get(path.join(two, "b"))).toBeTruthy();
+			assert.strictEqual(readyCount, 1);
+			assert.ok(wp.getTimeInfoEntries().get(path.join(two, "b")));
 			wp.close();
 		} finally {
 			readdirSpy.mockRestore();
@@ -400,16 +412,16 @@ describe("Watchpack events", () => {
 		const removed = [];
 		wp.on("remove", (target) => removed.push(target));
 		const { lstatSync } = gracefulFs;
-		const spy = jest
-			.spyOn(gracefulFs, "lstatSync")
-			.mockImplementation((target, ...args) => {
+		const spy = spyOn(gracefulFs, "lstatSync").mockImplementation(
+			(target, ...args) => {
 				if (target === file) fs.unlinkSync(file);
 				return lstatSync(target, ...args);
-			});
+			},
+		);
 		try {
 			wp.watch({ files: [file], startTime: Date.now() });
 			await ready(wp);
-			expect(removed).toEqual([file]);
+			assert.deepStrictEqual(removed, [file]);
 		} finally {
 			spy.mockRestore();
 			wp.close();
@@ -423,7 +435,10 @@ describe("Watchpack events", () => {
 			directories: [path.join(fixtures, "missing-dir")],
 		});
 		await ready(wp);
-		expect(wp.getTimeInfoEntries().get(path.join(fixtures, "nope"))).toBeNull();
+		assert.strictEqual(
+			wp.getTimeInfoEntries().get(path.join(fixtures, "nope")),
+			null,
+		);
 		wp.close();
 	});
 
@@ -440,43 +455,44 @@ describe("Watchpack events", () => {
 			wp.on("remove", (target) => removed.push(target));
 			wp.on("change", (target) => changed.push(target));
 			const { lstatSync } = gracefulFs;
-			const statSpy = jest
-				.spyOn(gracefulFs, "lstatSync")
-				.mockImplementation((target, ...args) => {
+			const statSpy = spyOn(gracefulFs, "lstatSync").mockImplementation(
+				(target, ...args) => {
 					if (target === file) fs.unlinkSync(file);
 					return lstatSync(target, ...args);
-				});
+				},
+			);
 			const { setMissing } = DirectoryWatcher.prototype;
-			const missingSpy = jest
-				.spyOn(DirectoryWatcher.prototype, "setMissing")
-				.mockImplementation(
-					/**
-					 * @param {string} target target path
-					 * @param {boolean} initial initial scan
-					 * @param {import("../lib").EventType} type event type
-					 * @this {DirectoryWatcher}
-					 */ function missingDuringScan(target, initial, type) {
-						setMissing.call(this, target, initial, type);
-						if (target !== file || !initial) return;
-						// An event can cache the recreated path while other entries
-						// in the initial scan are still waiting for their stats.
-						if (kind === "directory") fs.mkdirSync(file);
-						else testHelper.file("a");
-						this.applyStats(
-							file,
-							lstatSync(file),
-							false,
-							false,
-							"rename",
-							() => {},
-						);
-					},
-				);
+			const missingSpy = spyOn(
+				DirectoryWatcher.prototype,
+				"setMissing",
+			).mockImplementation(
+				/**
+				 * @param {string} target target path
+				 * @param {boolean} initial initial scan
+				 * @param {import("../lib").EventType} type event type
+				 * @this {DirectoryWatcher}
+				 */ function missingDuringScan(target, initial, type) {
+					setMissing.call(this, target, initial, type);
+					if (target !== file || !initial) return;
+					// An event can cache the recreated path while other entries
+					// in the initial scan are still waiting for their stats.
+					if (kind === "directory") fs.mkdirSync(file);
+					else testHelper.file("a");
+					this.applyStats(
+						file,
+						lstatSync(file),
+						false,
+						false,
+						"rename",
+						() => {},
+					);
+				},
+			);
 			try {
 				wp.watch({ files: [file], startTime: 0 });
 				await ready(wp);
-				expect(changed).toContain(file);
-				expect(removed).toEqual([]);
+				assert.ok(changed.includes(file));
+				assert.deepStrictEqual(removed, []);
 			} finally {
 				missingSpy.mockRestore();
 				statSpy.mockRestore();
@@ -496,41 +512,42 @@ describe("Watchpack events", () => {
 			const removed = [];
 			wp.on("remove", (target) => removed.push(target));
 			const { lstatSync } = gracefulFs;
-			const statSpy = jest
-				.spyOn(gracefulFs, "lstatSync")
-				.mockImplementation((target, ...args) => {
+			const statSpy = spyOn(gracefulFs, "lstatSync").mockImplementation(
+				(target, ...args) => {
 					if (target === file) fs.unlinkSync(file);
 					return lstatSync(target, ...args);
-				});
+				},
+			);
 			const { setMissing } = DirectoryWatcher.prototype;
-			const missingSpy = jest
-				.spyOn(DirectoryWatcher.prototype, "setMissing")
-				.mockImplementation(
-					/**
-					 * @param {string} target target path
-					 * @param {boolean} initial initial scan
-					 * @param {import("../lib").EventType} type event type
-					 * @this {DirectoryWatcher}
-					 */ function missingDuringScan(target, initial, type) {
-						setMissing.call(this, target, initial, type);
-						if (target === file && initial) {
-							wp.watch({ files: [file, other], startTime: 0 });
-							if (kind !== "missing") {
-								// Recreated before the queued attach notification runs.
-								if (kind === "directory") fs.mkdirSync(file);
-								else testHelper.file("a");
-								this.applyStats(
-									file,
-									lstatSync(file),
-									false,
-									false,
-									"rename",
-									() => {},
-								);
-							}
+			const missingSpy = spyOn(
+				DirectoryWatcher.prototype,
+				"setMissing",
+			).mockImplementation(
+				/**
+				 * @param {string} target target path
+				 * @param {boolean} initial initial scan
+				 * @param {import("../lib").EventType} type event type
+				 * @this {DirectoryWatcher}
+				 */ function missingDuringScan(target, initial, type) {
+					setMissing.call(this, target, initial, type);
+					if (target === file && initial) {
+						wp.watch({ files: [file, other], startTime: 0 });
+						if (kind !== "missing") {
+							// Recreated before the queued attach notification runs.
+							if (kind === "directory") fs.mkdirSync(file);
+							else testHelper.file("a");
+							this.applyStats(
+								file,
+								lstatSync(file),
+								false,
+								false,
+								"rename",
+								() => {},
+							);
 						}
-					},
-				);
+					}
+				},
+			);
 			try {
 				wp.watch({ files: [other], startTime: 0 });
 				await ready(wp);
@@ -538,7 +555,8 @@ describe("Watchpack events", () => {
 				await new Promise((resolve) => {
 					process.nextTick(resolve);
 				});
-				expect(removed.filter((target) => target === file)).toEqual(
+				assert.deepStrictEqual(
+					removed.filter((target) => target === file),
 					kind === "missing" ? [file] : [],
 				);
 			} finally {
@@ -567,7 +585,7 @@ describe("Watchpack events", () => {
 		wp2.watch({ directories: [path.join(fixtures, "dir")] });
 		wp2.close();
 		await tick(300);
-		expect(readyCount).toBe(0);
+		assert.strictEqual(readyCount, 0);
 		wp.close();
 	});
 
@@ -621,8 +639,8 @@ describe("Watchpack events", () => {
 						await waitFor(() =>
 							Boolean(wp._pendingWrites && wp._pendingWrites.size > 0),
 						);
-						expect(wp._pendingWrites && wp._pendingWrites.size).toBeGreaterThan(
-							0,
+						assert.ok(
+							wp._pendingWrites !== undefined && wp._pendingWrites.size > 0,
 						);
 					}
 					const before = wp.getTimeInfoEntries().get(link);
@@ -634,40 +652,40 @@ describe("Watchpack events", () => {
 						testHelper.file(path.join("out", "file.js"));
 						await waitFor(() => targetDirectory.files.has(target));
 						await tick(150);
-						expect(changed).toEqual([]);
-						expect(aggregated).toEqual([]);
-						expect(before).toEqual(beforeSnapshot);
+						assert.deepStrictEqual(changed, []);
+						assert.deepStrictEqual(aggregated, []);
+						assert.deepStrictEqual(before, beforeSnapshot);
 						return;
 					}
 					await waitFor(() => aggregated.length > 0);
-					expect(changed).toContain(link);
-					expect(removed).toEqual([]);
-					expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+					assert.ok(changed.includes(link));
+					assert.deepStrictEqual(removed, []);
+					assert.deepStrictEqual(aggregated, [[new Set([dir]), new Set()]]);
 					if (mode === "awaitWriteFinish") {
 						// a late event of the link can start a check that finds the
 						// target gone; it is dropped after stabilityThreshold, unreported
 						await waitFor(() =>
 							Boolean(wp._pendingWrites && wp._pendingWrites.size === 0),
 						);
-						expect(wp._pendingWrites && wp._pendingWrites.size).toBe(0);
-						expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
+						assert.strictEqual(wp._pendingWrites && wp._pendingWrites.size, 0);
+						assert.deepStrictEqual(aggregated, [[new Set([dir]), new Set()]]);
 					}
-					expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+					assert.strictEqual(fs.lstatSync(link).isSymbolicLink(), true);
 					const missing = wp.getTimeInfoEntries().get(link);
 					const missingSnapshot = { ...missing };
-					expect(missing).toBeTruthy();
-					expect(missing).not.toBe(before);
-					expect(before).toEqual(beforeSnapshot);
+					assert.ok(missing);
+					assert.notStrictEqual(missing, before);
+					assert.deepStrictEqual(before, beforeSnapshot);
 
 					changed.length = 0;
 					aggregated.length = 0;
 					testHelper.file(path.join("out", "file.js"));
 					await waitFor(() => aggregated.length > 0);
-					expect(changed).toContain(link);
-					expect(removed).toEqual([]);
-					expect(aggregated).toEqual([[new Set([dir]), new Set()]]);
-					expect(missing).toEqual(missingSnapshot);
-					expect(wp.getTimeInfoEntries().get(link)).not.toBe(missing);
+					assert.ok(changed.includes(link));
+					assert.deepStrictEqual(removed, []);
+					assert.deepStrictEqual(aggregated, [[new Set([dir]), new Set()]]);
+					assert.deepStrictEqual(missing, missingSnapshot);
+					assert.notStrictEqual(wp.getTimeInfoEntries().get(link), missing);
 				} finally {
 					wp.close();
 				}
@@ -691,9 +709,9 @@ describe("Watchpack events", () => {
 			// reuses the scanned watcher of "p", which follows "link" now
 			wp.watch({ directories: [path.join(fixtures, "p")] });
 			await ready(wp);
-			expect(
+			assert.ok(
 				wp.getTimeInfoEntries().get(path.join(fixtures, "p", "link", "deep")),
-			).toBeTruthy();
+			);
 			wp.close();
 		});
 
@@ -715,19 +733,20 @@ describe("Watchpack events", () => {
 			const { stat } = gracefulFs;
 			let armed = false;
 			let slow = false;
-			const resolveSpy = jest
-				.spyOn(DirectoryWatcher.prototype, "resolveSymlink")
-				.mockImplementation(
-					/**
-					 * @this {DirectoryWatcher}
-					 * @param {string} itemPath symlink
-					 * @param {Parameters<DirectoryWatcher["resolveSymlink"]>[1]} callback callback
-					 */
-					function resolveSymlinkSpy(itemPath, callback) {
-						if (itemPath === link) owner = this;
-						resolveSymlink.call(this, itemPath, callback);
-					},
-				);
+			const resolveSpy = spyOn(
+				DirectoryWatcher.prototype,
+				"resolveSymlink",
+			).mockImplementation(
+				/**
+				 * @this {DirectoryWatcher}
+				 * @param {string} itemPath symlink
+				 * @param {Parameters<DirectoryWatcher["resolveSymlink"]>[1]} callback callback
+				 */
+				function resolveSymlinkSpy(itemPath, callback) {
+					if (itemPath === link) owner = this;
+					resolveSymlink.call(this, itemPath, callback);
+				},
+			);
 			/**
 			 * @param {string} file file
 			 * @param {(err: NodeJS.ErrnoException | null, stats: import("fs").Stats) => void} callback callback
@@ -755,13 +774,11 @@ describe("Watchpack events", () => {
 					stat(file, callback);
 				}
 			};
-			const statSpy = jest
-				.spyOn(gracefulFs, "stat")
-				.mockImplementation(
-					/** @type {typeof gracefulFs.stat} */ (
-						/** @type {unknown} */ (slowStat)
-					),
-				);
+			const statSpy = spyOn(gracefulFs, "stat").mockImplementation(
+				/** @type {typeof gracefulFs.stat} */ (
+					/** @type {unknown} */ (slowStat)
+				),
+			);
 			try {
 				const wp = new Watchpack({ followSymlinks: true });
 				wp.watch({ files: [path.join(fixtures, "p", "a")] });
@@ -769,10 +786,8 @@ describe("Watchpack events", () => {
 				armed = true;
 				wp.watch({ directories: [path.join(fixtures, "p")] });
 				await ready(wp);
-				expect(armed).toBe(false);
-				expect(
-					wp.getTimeInfoEntries().get(path.join(link, "deep")),
-				).toBeTruthy();
+				assert.strictEqual(armed, false);
+				assert.ok(wp.getTimeInfoEntries().get(path.join(link, "deep")));
 				wp.close();
 			} finally {
 				resolveSpy.mockRestore();
@@ -793,7 +808,7 @@ describe("Watchpack events", () => {
 			const { readdir } = gracefulFs;
 			/** @type {(() => void)[]} */
 			const held = [];
-			const readdirSpy = jest.spyOn(gracefulFs, "readdir").mockImplementation(
+			const readdirSpy = spyOn(gracefulFs, "readdir").mockImplementation(
 				/** @type {typeof gracefulFs.readdir} */ (
 					/** @type {unknown} */ (
 						/**
@@ -834,13 +849,11 @@ describe("Watchpack events", () => {
 				// the scan of the new target is under way
 				await waitFor(() => held.length === 2);
 				await tick(100);
-				expect(readyCount).toBe(0);
+				assert.strictEqual(readyCount, 0);
 				for (const release of held) release();
 				await waitFor(() => readyCount > 0);
-				expect(readyCount).toBe(1);
-				expect(
-					wp.getTimeInfoEntries().get(path.join(link, "two")),
-				).toBeTruthy();
+				assert.strictEqual(readyCount, 1);
+				assert.ok(wp.getTimeInfoEntries().get(path.join(link, "two")));
 				wp.close();
 			} finally {
 				readdirSpy.mockRestore();

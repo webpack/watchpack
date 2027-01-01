@@ -1,15 +1,23 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher").ChangeKind} ChangeKind */
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {number} ms delay
@@ -50,26 +58,26 @@ describe("change kinds", () => {
 
 		testHelper.file("a");
 		await tick(500);
-		expect(kindsOf("a")[0]).toBe("add");
+		assert.strictEqual(kindsOf("a")[0], "add");
 
 		testHelper.mtime("a", Date.now() + 5000);
 		await tick(500);
-		expect(kindsOf("a")).toContain("change");
-		expect(kindsOf("a").slice(1)).not.toContain("add");
+		assert.ok(kindsOf("a").includes("change"));
+		assert.ok(!kindsOf("a").slice(1).includes("add"));
 
 		testHelper.file(path.join("sub", "b"));
 		await tick(500);
-		expect(kindsOf(path.join("sub", "b"))[0]).toBe("add");
+		assert.strictEqual(kindsOf(path.join("sub", "b"))[0], "add");
 
 		testHelper.dir("dir");
 		await tick(500);
-		expect(kindsOf("dir")).toEqual(["add-dir"]);
+		assert.deepStrictEqual(kindsOf("dir"), ["add-dir"]);
 
 		testHelper.remove("a");
 		testHelper.remove("dir");
 		await tick(500);
-		expect(kindsOf("a")).toContain("unlink");
-		expect(kindsOf("dir")).toEqual(["add-dir", "unlink-dir"]);
+		assert.ok(kindsOf("a").includes("unlink"));
+		assert.deepStrictEqual(kindsOf("dir"), ["add-dir", "unlink-dir"]);
 
 		watcher.close();
 	});
@@ -88,11 +96,11 @@ describe("change kinds", () => {
 		await tick(300);
 		testHelper.file("a");
 		await tick(500);
-		expect(kinds[0]).toBe("add");
+		assert.strictEqual(kinds[0], "add");
 		testHelper.mtime("a", Date.now() + 5000);
 		await tick(500);
-		expect(kinds).toContain("change");
-		expect(kinds.slice(1)).not.toContain("add");
+		assert.ok(kinds.includes("change"));
+		assert.ok(!kinds.slice(1).includes("add"));
 		watcher.close();
 	});
 });
@@ -114,7 +122,7 @@ describe("whenReady", () => {
 		await tick(200);
 		const watcher = getWatcherManager({}).watchDirectory(fixtures);
 		const { directoryWatcher } = watcher;
-		expect(directoryWatcher.initialScan).toBe(true);
+		assert.strictEqual(directoryWatcher.initialScan, true);
 		await new Promise((resolve) => {
 			directoryWatcher.whenReady(() => resolve(undefined));
 		});
@@ -132,8 +140,9 @@ describe("whenReady", () => {
 			}
 			return result;
 		};
-		expect(scanning(directoryWatcher)).toEqual([]);
-		expect(directoryWatcher.directories.has(path.join(fixtures, "x"))).toBe(
+		assert.deepStrictEqual(scanning(directoryWatcher), []);
+		assert.strictEqual(
+			directoryWatcher.directories.has(path.join(fixtures, "x")),
 			true,
 		);
 		// a watcher that is ready calls back right away
@@ -141,7 +150,7 @@ describe("whenReady", () => {
 		directoryWatcher.whenReady(() => {
 			called = true;
 		});
-		expect(called).toBe(true);
+		assert.strictEqual(called, true);
 		watcher.close();
 	});
 
@@ -152,7 +161,7 @@ describe("whenReady", () => {
 		await new Promise((resolve) => {
 			watcher.directoryWatcher.whenReady(() => resolve(undefined));
 		});
-		expect(watcher.directoryWatcher.initialScan).toBe(false);
+		assert.strictEqual(watcher.directoryWatcher.initialScan, false);
 		watcher.close();
 	});
 
@@ -168,7 +177,8 @@ describe("whenReady", () => {
 			directoryWatcher.whenReady(() => resolve(undefined));
 		});
 		const nested = other.directoryWatcher;
-		expect(directoryWatcher.directories.get(path.join(fixtures, "x"))).not.toBe(
+		assert.notStrictEqual(
+			directoryWatcher.directories.get(path.join(fixtures, "x")),
 			true,
 		);
 		// as if the nested directory were still in its initial scan
@@ -177,15 +187,15 @@ describe("whenReady", () => {
 		directoryWatcher.whenReady(() => {
 			calls++;
 		});
-		expect(calls).toBe(0);
+		assert.strictEqual(calls, 0);
 		// closes the directory watcher itself: on macOS the nested watcher also
 		// watches in this directory, so closing `watcher` alone would keep it
 		directoryWatcher.close();
-		expect(calls).toBe(1);
-		expect(nested.closed).toBe(false);
+		assert.strictEqual(calls, 1);
+		assert.strictEqual(nested.closed, false);
 		nested.initialScan = false;
 		nested.flushReadyCallbacks();
-		expect(calls).toBe(1);
+		assert.strictEqual(calls, 1);
 		watcher.close();
 		other.close();
 	});
@@ -200,7 +210,7 @@ describe("whenReady", () => {
 			closing.whenReady(() => resolve(undefined));
 		});
 		const entry = closing.directories.get(path.join(fixtures, "x"));
-		expect(typeof entry).toBe("object");
+		assert.strictEqual(typeof entry, "object");
 		// as if the only nested directory were still in its initial scan
 		/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
 			entry
@@ -213,13 +223,15 @@ describe("whenReady", () => {
 			again = watcherManager.watchDirectory(fixtures);
 			replacement = again.directoryWatcher;
 		});
-		expect(replacement).toBeUndefined();
+		// `typeof` keeps TypeScript from narrowing it for the closure above
+		assert.strictEqual(typeof replacement, "undefined");
 		watcher.close();
-		expect(replacement).toBeDefined();
-		expect(replacement).not.toBe(closing);
-		expect(
+		assert.notStrictEqual(replacement, undefined);
+		assert.notStrictEqual(replacement, closing);
+		assert.strictEqual(
 			/** @type {import("../lib/DirectoryWatcher")} */ (replacement).closed,
-		).toBe(false);
+			false,
+		);
 		/** @type {NonNullable<typeof again>} */ (again).close();
 	});
 
@@ -236,11 +248,12 @@ describe("whenReady", () => {
 			replacement = again.directoryWatcher;
 		});
 		watcher.close();
-		expect(replacement).toBeDefined();
-		expect(replacement).not.toBe(closing);
-		expect(
+		assert.notStrictEqual(replacement, undefined);
+		assert.notStrictEqual(replacement, closing);
+		assert.strictEqual(
 			/** @type {import("../lib/DirectoryWatcher")} */ (replacement).closed,
-		).toBe(false);
+			false,
+		);
 		/** @type {NonNullable<typeof again>} */ (again).close();
 	});
 
@@ -251,7 +264,7 @@ describe("whenReady", () => {
 			called = true;
 		});
 		watcher.close();
-		expect(called).toBe(true);
+		assert.strictEqual(called, true);
 	});
 });
 
@@ -288,7 +301,7 @@ describe("symlink targets", () => {
 		await tick(300);
 		const link = path.join(fixtures, "in", "link");
 		const targetWatcher = directoryWatcher._symlinkTargetWatchers.get(link);
-		expect(targetWatcher).toBeDefined();
+		assert.notStrictEqual(targetWatcher, undefined);
 		/** @type {string[]} */
 		const changed = [];
 		watcher.on("change", (file) => {
@@ -305,9 +318,9 @@ describe("symlink targets", () => {
 			true,
 			"change",
 		);
-		expect(changed).toEqual([]);
+		assert.deepStrictEqual(changed, []);
 		target.emit("change", Date.now() + 20000, "change", false, "change");
-		expect(changed).toEqual([link]);
+		assert.deepStrictEqual(changed, [link]);
 		watcher.close();
 	});
 });

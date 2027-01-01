@@ -1,9 +1,17 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const LinkResolverTest = require("../lib/LinkResolver");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -17,13 +25,13 @@ try {
 	// symlinks not supported in this environment
 }
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 describe("LinkResolver", () => {
 	it("should not throw when a path resolves with ENOENT", () => {
 		const resolver = new LinkResolverTest();
 		const result = resolver.resolve("/path/to/nonexistent/file/or/folder");
-		expect(result).toEqual(["/path/to/nonexistent/file/or/folder"]);
+		assert.deepStrictEqual(result, ["/path/to/nonexistent/file/or/folder"]);
 	});
 
 	it("should cache resolution results", () => {
@@ -31,15 +39,15 @@ describe("LinkResolver", () => {
 		const target = "/path/to/somewhere/nowhere";
 		const first = resolver.resolve(target);
 		const second = resolver.resolve(target);
-		expect(second).toBe(first);
+		assert.strictEqual(second, first);
 	});
 
 	it("should treat filesystem roots as unresolvable links", () => {
 		const resolver = new LinkResolverTest();
 		const { root } = path.parse(process.cwd());
 		const result = resolver.resolve(root);
-		expect(result).toEqual([root]);
-		expect(Object.isFrozen(result)).toBe(true);
+		assert.deepStrictEqual(result, [root]);
+		assert.strictEqual(Object.isFrozen(result), true);
 	});
 
 	it("should rethrow unexpected fs.readlinkSync errors", () => {
@@ -52,7 +60,8 @@ describe("LinkResolver", () => {
 		};
 		try {
 			const resolver = new LinkResolverTest();
-			expect(() => resolver.resolve("/some/path/that/errors")).toThrow(
+			assert.throws(
+				() => resolver.resolve("/some/path/that/errors"),
 				/mock io error/,
 			);
 		} finally {
@@ -80,8 +89,8 @@ describe("LinkResolver", () => {
 
 				const resolver = new LinkResolverTest();
 				const result = resolver.resolve(path.join(fixtures, "a", "link"));
-				expect(result[0]).toBe(path.join(fixtures, "a", "target"));
-				expect(result).toContain(path.join(fixtures, "a", "link"));
+				assert.strictEqual(result[0], path.join(fixtures, "a", "target"));
+				assert.ok(result.includes(path.join(fixtures, "a", "link")));
 			});
 
 			it("should include chained symlinks in the resolution result", () => {
@@ -98,9 +107,9 @@ describe("LinkResolver", () => {
 
 				const resolver = new LinkResolverTest();
 				const result = resolver.resolve(path.join(fixtures, "a", "link2"));
-				expect(result[0]).toBe(path.join(fixtures, "a", "target"));
-				expect(result).toContain(path.join(fixtures, "a", "link1"));
-				expect(result).toContain(path.join(fixtures, "a", "link2"));
+				assert.strictEqual(result[0], path.join(fixtures, "a", "target"));
+				assert.ok(result.includes(path.join(fixtures, "a", "link1")));
+				assert.ok(result.includes(path.join(fixtures, "a", "link2")));
 			});
 
 			it("should resolve a file that sits inside a symlinked directory", () => {
@@ -116,9 +125,9 @@ describe("LinkResolver", () => {
 				const result = resolver.resolve(
 					path.join(fixtures, "a", "linkDir", "f"),
 				);
-				expect(result[0]).toBe(path.join(fixtures, "a", "real", "f"));
+				assert.strictEqual(result[0], path.join(fixtures, "a", "real", "f"));
 				// Parent symlink is included
-				expect(result).toContain(path.join(fixtures, "a", "linkDir"));
+				assert.ok(result.includes(path.join(fixtures, "a", "linkDir")));
 			});
 
 			it("should combine parent symlinks with a file-level symlink", () => {
@@ -134,7 +143,7 @@ describe("LinkResolver", () => {
 				const result = resolver.resolve(
 					path.join(fixtures, "linkDir", "link_t"),
 				);
-				expect(result[0]).toBe(path.join(fixtures, "real", "t"));
+				assert.strictEqual(result[0], path.join(fixtures, "real", "t"));
 			});
 
 			it("should dedupe entries when both link content and parent have symlinks", () => {
@@ -156,15 +165,15 @@ describe("LinkResolver", () => {
 
 				const resolver = new LinkResolverTest();
 				const result = resolver.resolve(path.join(fixtures, "linkA", "tLinkA"));
-				expect(result[0]).toBe(path.join(fixtures, "real", "t"));
+				assert.strictEqual(result[0], path.join(fixtures, "real", "t"));
 				// Contains all link layers
-				expect(result).toContain(path.join(fixtures, "linkA"));
-				expect(result).toContain(path.join(fixtures, "linkB"));
+				assert.ok(result.includes(path.join(fixtures, "linkA")));
+				assert.ok(result.includes(path.join(fixtures, "linkB")));
 			});
 		});
 	} else {
 		it("symlinks (not supported in this environment)", () => {
-			expect(true).toBe(true);
+			assert.strictEqual(true, true);
 		});
 	}
 });

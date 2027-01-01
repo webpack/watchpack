@@ -1,13 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /** @typedef {import("../lib").WatchOptions} WatchOptions */
 
@@ -36,43 +44,54 @@ const ready = (wp) =>
 
 describe("Watchpack instances with equal options", () => {
 	it("share their directory watchers", () => {
-		expect(shared({ aggregateTimeout: 50 }, { aggregateTimeout: 100 })).toBe(
+		assert.strictEqual(
+			shared({ aggregateTimeout: 50 }, { aggregateTimeout: 100 }),
 			true,
 		);
-		expect(shared({}, { followSymlinks: false, persistent: true })).toBe(true);
-		expect(
+		assert.strictEqual(
+			shared({}, { followSymlinks: false, persistent: true }),
+			true,
+		);
+		assert.strictEqual(
 			shared(
 				{ ignored: ["**/node_modules", /\.git/], poll: 100 },
 				{ ignored: ["**/node_modules", /\.git/], poll: 100 },
 			),
-		).toBe(true);
-		expect(shared({ ignored: /\.git/i }, { ignored: /\.git/i })).toBe(true);
-		expect(shared({ ignored: "**/dist" }, { ignored: "**/dist" })).toBe(true);
+			true,
+		);
+		assert.strictEqual(
+			shared({ ignored: /\.git/i }, { ignored: /\.git/i }),
+			true,
+		);
+		assert.strictEqual(
+			shared({ ignored: "**/dist" }, { ignored: "**/dist" }),
+			true,
+		);
 	});
 
 	it("do not share them with different options", () => {
-		expect(shared({}, { followSymlinks: true })).toBe(false);
-		expect(shared({}, { poll: true })).toBe(false);
-		expect(shared({ poll: 100 }, { poll: 200 })).toBe(false);
-		expect(shared({}, { persistent: false })).toBe(false);
-		expect(shared({}, { ignorePermissionErrors: false })).toBe(false);
-		expect(shared({ ignored: "a" }, { ignored: "b" })).toBe(false);
-		expect(shared({ ignored: ["a"] }, { ignored: "a" })).toBe(false);
-		expect(shared({ ignored: [/a/] }, { ignored: [/b/] })).toBe(false);
-		expect(shared({ ignored: /a/ }, { ignored: /a/i })).toBe(false);
+		assert.strictEqual(shared({}, { followSymlinks: true }), false);
+		assert.strictEqual(shared({}, { poll: true }), false);
+		assert.strictEqual(shared({ poll: 100 }, { poll: 200 }), false);
+		assert.strictEqual(shared({}, { persistent: false }), false);
+		assert.strictEqual(shared({}, { ignorePermissionErrors: false }), false);
+		assert.strictEqual(shared({ ignored: "a" }, { ignored: "b" }), false);
+		assert.strictEqual(shared({ ignored: ["a"] }, { ignored: "a" }), false);
+		assert.strictEqual(shared({ ignored: [/a/] }, { ignored: [/b/] }), false);
+		assert.strictEqual(shared({ ignored: /a/ }, { ignored: /a/i }), false);
 	});
 
 	it("do not share them when ignored cannot be compared", () => {
 		const ignored = () => false;
-		expect(shared({ ignored }, { ignored })).toBe(false);
+		assert.strictEqual(shared({ ignored }, { ignored }), false);
 		// `test` of a global regexp depends on its `lastIndex`
-		expect(shared({ ignored: /a/g }, { ignored: /a/g })).toBe(false);
-		expect(shared({ ignored: [/a/y] }, { ignored: [/a/y] })).toBe(false);
-		expect(shared({ ignored: [/a/g] }, { ignored: [/b/g] })).toBe(false);
-		expect(shared({ ignored: [/a/g] }, { ignored: [] })).toBe(false);
+		assert.strictEqual(shared({ ignored: /a/g }, { ignored: /a/g }), false);
+		assert.strictEqual(shared({ ignored: [/a/y] }, { ignored: [/a/y] }), false);
+		assert.strictEqual(shared({ ignored: [/a/g] }, { ignored: [/b/g] }), false);
+		assert.strictEqual(shared({ ignored: [/a/g] }, { ignored: [] }), false);
 		// not an item the types allow, which ignored still takes
 		const items = /** @type {string[]} */ (/** @type {unknown} */ ([ignored]));
-		expect(shared({ ignored: items }, { ignored: items })).toBe(false);
+		assert.strictEqual(shared({ ignored: items }, { ignored: items }), false);
 	});
 
 	describe("on a rebuild", () => {
@@ -96,15 +115,16 @@ describe("Watchpack instances with equal options", () => {
 			await isReady;
 			const { directoryWatchers } = old.watcherManager;
 			const subWatcher = directoryWatchers.get(sub);
-			expect(subWatcher).toBeDefined();
+			assert.notStrictEqual(subWatcher, undefined);
 			// a tool that creates the options again on each rebuild
 			const wp = new Watchpack({ aggregateTimeout: 50 });
 			isReady = ready(wp);
 			wp.watch({ directories: [dir], startTime: Date.now() });
 			old.close();
 			await isReady;
-			expect(directoryWatchers.get(sub)).toBe(subWatcher);
-			expect(/** @type {{ closed: boolean }} */ (subWatcher).closed).toBe(
+			assert.strictEqual(directoryWatchers.get(sub), subWatcher);
+			assert.strictEqual(
+				/** @type {{ closed: boolean }} */ (subWatcher).closed,
 				false,
 			);
 			const changed = new Promise((resolve) => {
@@ -113,7 +133,7 @@ describe("Watchpack instances with equal options", () => {
 			testHelper.tick(() => {
 				testHelper.file(path.join("dir", "sub", "a"));
 			});
-			await expect(changed).resolves.toBe(path.join(sub, "a"));
+			assert.strictEqual(await changed, path.join(sub, "a"));
 			wp.close();
 		});
 	});

@@ -1,9 +1,17 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const LinkResolver = require("../lib/LinkResolver");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -18,7 +26,7 @@ try {
 	// no symlinks here
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("LinkResolver with symlinks", () => {
 	if (symlinksSupported) {
@@ -37,9 +45,9 @@ describe("LinkResolver with symlinks", () => {
 				const result = new LinkResolver().resolve(
 					path.join(fixtures, "loop-a"),
 				);
-				expect(new Set(result).size).toBe(result.length);
-				expect(result).toContain(path.join(fixtures, "loop-a"));
-				expect(result).toContain(path.join(fixtures, "loop-b"));
+				assert.strictEqual(new Set(result).size, result.length);
+				assert.ok(result.includes(path.join(fixtures, "loop-a")));
+				assert.ok(result.includes(path.join(fixtures, "loop-b")));
 			});
 
 			it("should keep the loop entry for a path below a symlink loop", () => {
@@ -48,14 +56,15 @@ describe("LinkResolver with symlinks", () => {
 				const result = new LinkResolver().resolve(
 					path.join(fixtures, "loop-a", "x"),
 				);
-				expect(result[0]).toBe(path.join(fixtures, "loop-a", "x"));
-				expect(result).toContain(path.join(fixtures, "loop-a"));
-				expect(result).toContain(path.join(fixtures, "loop-b"));
+				assert.strictEqual(result[0], path.join(fixtures, "loop-a", "x"));
+				assert.ok(result.includes(path.join(fixtures, "loop-a")));
+				assert.ok(result.includes(path.join(fixtures, "loop-b")));
 				// deeper, only the links of the loop, no path below them
 				const deeper = new LinkResolver().resolve(
 					path.join(fixtures, "loop-a", "x", "y"),
 				);
-				expect(deeper.slice(1).sort()).toEqual(
+				assert.deepStrictEqual(
+					deeper.slice(1).sort(),
 					[path.join(fixtures, "loop-a"), path.join(fixtures, "loop-b")].sort(),
 				);
 			});
@@ -72,7 +81,7 @@ describe("LinkResolver with symlinks", () => {
 				resolver.resolve(path.join(fixtures, "cyc-a"));
 				const result = resolver.resolve(path.join(fixtures, "cyc-c"));
 				for (const name of names) {
-					expect(result).toContain(path.join(fixtures, name));
+					assert.ok(result.includes(path.join(fixtures, name)));
 				}
 			});
 
@@ -97,24 +106,25 @@ describe("LinkResolver with symlinks", () => {
 					const result = new LinkResolver().resolve(
 						path.join(fixtures, "w", "link"),
 					);
-					expect(result[0]).toBe(
+					assert.strictEqual(
+						result[0],
 						fs.realpathSync.native(path.join(fixtures, "w", "link")),
 					);
-					expect(result).toContain(path.join(fixtures, "w", "sub"));
-					expect(result).toContain(path.join(fixtures, "w", "link"));
-					expect(new Set(result).size).toBe(result.length);
+					assert.ok(result.includes(path.join(fixtures, "w", "sub")));
+					assert.ok(result.includes(path.join(fixtures, "w", "link")));
+					assert.strictEqual(new Set(result).size, result.length);
 				});
 			}
 
 			it("should treat a path below a file as no link (ZKQ9OFDP)", () => {
 				testHelper.file("a-file");
 				const target = path.join(fixtures, "a-file", "below");
-				expect(new LinkResolver().resolve(target)).toEqual([target]);
+				assert.deepStrictEqual(new LinkResolver().resolve(target), [target]);
 			});
 		});
 	} else {
 		it("symlinks (not supported in this environment)", () => {
-			expect(symlinksSupported).toBe(false);
+			assert.strictEqual(symlinksSupported, false);
 		});
 	}
 });

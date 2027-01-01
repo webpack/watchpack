@@ -45,6 +45,23 @@ export default defineConfig([
 		},
 	},
 	{
+		// eslint-config-webpack relaxes these for tests only with Jest installed
+		files: ["test/**/*"],
+		rules: {
+			"id-length": "off",
+			camelcase: "off",
+			"no-console": "off",
+			"no-eval": "off",
+			"no-control-regex": "off",
+			"n/no-unsupported-features/es-builtins": "off",
+			"n/no-unsupported-features/es-syntax": "off",
+			"n/no-unsupported-features/node-builtins": "off",
+			"n/no-unpublished-require": "off",
+			"n/no-unpublished-import": "off",
+			"jsdoc/require-jsdoc": "off",
+		},
+	},
+	{
 		files: ["benchmark/**/*"],
 		languageOptions: {
 			ecmaVersion: "latest",

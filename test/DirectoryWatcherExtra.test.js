@@ -1,9 +1,18 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher")} DirectoryWatcherType */
 /** @typedef {import("../lib/DirectoryWatcher").DirectoryWatcherOptions} DirectoryWatcherOptions */
@@ -20,7 +29,7 @@ const FORCES_POLLING = Boolean(
 	process.env.WATCHPACK_POLLING && process.env.WATCHPACK_POLLING !== "false",
 );
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("DirectoryWatcher extra coverage", () => {
 	beforeEach((done) => {
@@ -39,18 +48,18 @@ describe("DirectoryWatcher extra coverage", () => {
 		);
 		const w = dw.watch(path.join(fixtures, "no-such"));
 		testHelper.tick(200, () => {
-			expect(() => {
+			assert.doesNotThrow(() => {
 				w.close();
 				// second close is OK via emitting closed again
 				w.close();
-			}).not.toThrow();
+			});
 			done();
 		});
 	});
 
 	it("retryWatcher keeps a single retry timer for a path that is not a directory", () => {
 		testHelper.file("not-a-dir");
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		const dw = new DirectoryWatcher(
 			getWatcherManager(EMPTY_OPTIONS),
 			path.join(fixtures, "not-a-dir"),
@@ -58,27 +67,31 @@ describe("DirectoryWatcher extra coverage", () => {
 		);
 		// a watcher already exists, so nothing is retried
 		dw.retryWatcher(1, "change");
-		expect(dw.retryTimeout).toBeUndefined();
+		assert.strictEqual(dw.retryTimeout, undefined);
 
 		/** @type {NonNullable<DirectoryWatcherType["watcher"]>} */
 		(dw.watcher).close();
 		dw.watcher = null;
 		dw.retryWatcher(1, "change");
 		const timer = dw.retryTimeout;
-		expect(timer).toBeDefined();
+		assert.notStrictEqual(timer, undefined);
 		dw.retryWatcher(1, "change");
-		expect(dw.retryTimeout).toBe(timer);
+		assert.strictEqual(dw.retryTimeout, timer);
 
 		dw.close();
-		expect(dw.retryTimeout).toBeUndefined();
+		assert.strictEqual(dw.retryTimeout, undefined);
 		errorSpy.mockRestore();
 	});
 
 	it("should expose exported Watcher class and EXISTANCE_ONLY_TIME_ENTRY", () => {
-		expect(typeof DirectoryWatcher).toBe("function");
-		expect(typeof DirectoryWatcher.Watcher).toBe("function");
-		expect(DirectoryWatcher.EXISTANCE_ONLY_TIME_ENTRY).toBeDefined();
-		expect(Object.isFrozen(DirectoryWatcher.EXISTANCE_ONLY_TIME_ENTRY)).toBe(
+		assert.strictEqual(typeof DirectoryWatcher, "function");
+		assert.strictEqual(typeof DirectoryWatcher.Watcher, "function");
+		assert.notStrictEqual(
+			DirectoryWatcher.EXISTANCE_ONLY_TIME_ENTRY,
+			undefined,
+		);
+		assert.strictEqual(
+			Object.isFrozen(DirectoryWatcher.EXISTANCE_ONLY_TIME_ENTRY),
 			true,
 		);
 	});
@@ -88,18 +101,18 @@ describe("DirectoryWatcher extra coverage", () => {
 			/** @type {unknown} */ ({})
 		);
 		const watcher = new DirectoryWatcher.Watcher(fakeDir, "/tmp/x", 100);
-		expect(watcher.startTime).toBe(100);
+		assert.strictEqual(watcher.startTime, 100);
 		// start time < mtime => true
-		expect(watcher.checkStartTime(200, false)).toBe(true);
+		assert.strictEqual(watcher.checkStartTime(200, false), true);
 		// start time > mtime => false
-		expect(watcher.checkStartTime(50, false)).toBe(false);
+		assert.strictEqual(watcher.checkStartTime(50, false), false);
 
 		// no startTime case
 		const watcher2 = new DirectoryWatcher.Watcher(fakeDir, "/tmp/x");
 		// no startTime, initial=true -> return !initial = false
-		expect(watcher2.checkStartTime(1000, true)).toBe(false);
+		assert.strictEqual(watcher2.checkStartTime(1000, true), false);
 		// no startTime, initial=false -> return !initial = true
-		expect(watcher2.checkStartTime(1000, false)).toBe(true);
+		assert.strictEqual(watcher2.checkStartTime(1000, false), true);
 
 		// close is a safe no-op
 		watcher.close();
@@ -113,14 +126,14 @@ describe("DirectoryWatcher extra coverage", () => {
 			EMPTY_OPTIONS,
 		);
 		// Already false by default
-		expect(dw.nestedWatching).toBe(false);
+		assert.strictEqual(dw.nestedWatching, false);
 		dw.setNestedWatching(false); // same state, no-op
-		expect(dw.nestedWatching).toBe(false);
+		assert.strictEqual(dw.nestedWatching, false);
 		// Switch to true
 		dw.setNestedWatching(true);
-		expect(dw.nestedWatching).toBe(true);
+		assert.strictEqual(dw.nestedWatching, true);
 		dw.setNestedWatching(true); // same state, no-op
-		expect(dw.nestedWatching).toBe(true);
+		assert.strictEqual(dw.nestedWatching, true);
 		dw.close();
 	});
 
@@ -130,10 +143,14 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onStatsError(new Error("stats-fail"));
-		expect(errorSpy).toHaveBeenCalledWith(
-			expect.stringContaining("Watchpack Error (stats)"),
+		assert.ok(
+			errorSpy.mock.calls.some(
+				(args) =>
+					typeof args[0] === "string" &&
+					args[0].includes("Watchpack Error (stats)"),
+			),
 		);
 		errorSpy.mockRestore();
 		dw.close();
@@ -145,9 +162,9 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onStatsError();
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		errorSpy.mockRestore();
 		dw.close();
 	});
@@ -158,10 +175,14 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onScanError(new Error("scan-fail"));
-		expect(errorSpy).toHaveBeenCalledWith(
-			expect.stringContaining("Watchpack Error (initial scan)"),
+		assert.ok(
+			errorSpy.mock.calls.some(
+				(args) =>
+					typeof args[0] === "string" &&
+					args[0].includes("Watchpack Error (initial scan)"),
+			),
 		);
 		errorSpy.mockRestore();
 		dw.close();
@@ -173,9 +194,9 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onScanError();
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		errorSpy.mockRestore();
 		dw.close();
 	});
@@ -186,12 +207,12 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		const errPerm = Object.assign(new Error("perm"), { code: "EPERM" });
 		const errEnoent = Object.assign(new Error("ent"), { code: "ENOENT" });
 		dw.onWatcherError(errPerm);
 		dw.onWatcherError(errEnoent);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		errorSpy.mockRestore();
 		testHelper.tick(100, () => {
 			dw.close();
@@ -205,11 +226,15 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		const err = Object.assign(new Error("unexpected"), { code: "EMFILE" });
 		dw.onWatcherError(err);
-		expect(errorSpy).toHaveBeenCalledWith(
-			expect.stringContaining("Watchpack Error (watcher)"),
+		assert.ok(
+			errorSpy.mock.calls.some(
+				(args) =>
+					typeof args[0] === "string" &&
+					args[0].includes("Watchpack Error (watcher)"),
+			),
 		);
 		errorSpy.mockRestore();
 		testHelper.tick(100, () => {
@@ -224,9 +249,9 @@ describe("DirectoryWatcher extra coverage", () => {
 			fixtures,
 			EMPTY_OPTIONS,
 		);
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onWatcherError();
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		errorSpy.mockRestore();
 		dw.close();
 	});
@@ -238,9 +263,9 @@ describe("DirectoryWatcher extra coverage", () => {
 			EMPTY_OPTIONS,
 		);
 		dw.close();
-		const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		dw.onWatcherError(new Error("after"));
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		errorSpy.mockRestore();
 	});
 
@@ -251,14 +276,14 @@ describe("DirectoryWatcher extra coverage", () => {
 			EMPTY_OPTIONS,
 		);
 		dw.close();
-		expect(() => dw.onWatchEvent("rename", "x.txt")).not.toThrow();
+		assert.doesNotThrow(() => dw.onWatchEvent("rename", "x.txt"));
 	});
 
 	it("onWatchEvent ignores paths matched by ignored()", () => {
 		const dw = new DirectoryWatcher(getWatcherManager({}), fixtures, {
 			ignored: (item) => item.endsWith("skip-me"),
 		});
-		expect(() => dw.onWatchEvent("rename", "skip-me")).not.toThrow();
+		assert.doesNotThrow(() => dw.onWatchEvent("rename", "skip-me"));
 		dw.close();
 	});
 
@@ -275,7 +300,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			return orig(initial);
 		};
 		dw.onWatchEvent("change");
-		expect(calledWithInitial).toBe(false);
+		assert.strictEqual(calledWithInitial, false);
 		testHelper.tick(300, () => {
 			dw.close();
 			done();
@@ -297,7 +322,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		dw.setDirectory(fixtures, Date.now(), true, "scan (dir)");
 		// initial=false branch: event emitted
 		dw.setDirectory(fixtures, Date.now(), false, "change");
-		expect(changeCount).toBe(1);
+		assert.strictEqual(changeCount, 1);
 		w.close();
 	});
 
@@ -308,7 +333,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			EMPTY_OPTIONS,
 		);
 		const target = path.join(fixtures, "not-there");
-		expect(() => dw.setMissing(target, false, "scan (missing)")).not.toThrow();
+		assert.doesNotThrow(() => dw.setMissing(target, false, "scan (missing)"));
 		dw.close();
 	});
 
@@ -318,8 +343,8 @@ describe("DirectoryWatcher extra coverage", () => {
 	if (!FORCES_POLLING) {
 		it("directoryWatcher constructor accepts no options", () => {
 			const dw = new DirectoryWatcher(getWatcherManager({}), fixtures);
-			expect(dw.polledWatching).toBe(false);
-			expect(dw.ignored("anything")).toBe(false);
+			assert.strictEqual(dw.polledWatching, false);
+			assert.strictEqual(dw.ignored("anything"), false);
 			dw.close();
 		});
 
@@ -330,7 +355,7 @@ describe("DirectoryWatcher extra coverage", () => {
 				fixtures,
 				options,
 			);
-			expect(dw.polledWatching).toBe(5007);
+			assert.strictEqual(dw.polledWatching, 5007);
 			dw.close();
 		});
 
@@ -341,7 +366,7 @@ describe("DirectoryWatcher extra coverage", () => {
 				fixtures,
 				options,
 			);
-			expect(dw.polledWatching).toBe(123);
+			assert.strictEqual(dw.polledWatching, 123);
 			dw.close();
 		});
 	}
@@ -356,7 +381,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		dw.forEachWatcher("/no/such/path", () => {
 			called = true;
 		});
-		expect(called).toBe(false);
+		assert.strictEqual(called, false);
 		dw.close();
 	});
 
@@ -384,7 +409,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		});
 		dw.onDirectoryRemoved("test");
 		testHelper.tick(300, () => {
-			expect(removeEvents).toBeGreaterThanOrEqual(2);
+			assert.ok(removeEvents >= 2);
 			w1.close();
 			w2.close();
 			dw.close();
@@ -403,7 +428,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		dw.scanAgain = true;
 		dw.scanAgainInitial = true;
 		dw.doScan(false);
-		expect(dw.scanAgainInitial).toBe(false);
+		assert.strictEqual(dw.scanAgainInitial, false);
 		// Cleanup
 		dw.scanning = false;
 		dw.scanAgain = false;
@@ -429,7 +454,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		const times = dw.getTimes();
 		// safeTime was adjusted down: safeTime = safeTime - accuracy + FS_ACCURACY
 		// max(entry.safeTime, entry.timestamp) after adjustment = 100000 (timestamp)
-		expect(times[file]).toBe(100000);
+		assert.strictEqual(times[file], 100000);
 		dw.close();
 	});
 
@@ -440,7 +465,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			EMPTY_OPTIONS,
 		);
 		dw.setNestedWatching(true);
-		expect(dw.nestedWatching).toBe(true);
+		assert.strictEqual(dw.nestedWatching, true);
 		// Add a fake directory with a closable watcher
 		let closed = false;
 		dw.directories.set(
@@ -454,9 +479,9 @@ describe("DirectoryWatcher extra coverage", () => {
 			),
 		);
 		dw.setNestedWatching(false);
-		expect(closed).toBe(true);
-		expect(dw.nestedWatching).toBe(false);
-		expect(dw.directories.get(path.join(fixtures, "d1"))).toBe(true);
+		assert.strictEqual(closed, true);
+		assert.strictEqual(dw.nestedWatching, false);
+		assert.strictEqual(dw.directories.get(path.join(fixtures, "d1")), true);
 		dw.close();
 	});
 
@@ -470,9 +495,9 @@ describe("DirectoryWatcher extra coverage", () => {
 		const childDir = path.join(fixtures, "child-dir-marker");
 		dw.directories.set(childDir, true);
 		dw.setNestedWatching(true);
-		expect(dw.nestedWatching).toBe(true);
+		assert.strictEqual(dw.nestedWatching, true);
 		const created = dw.directories.get(childDir);
-		expect(created).not.toBe(true);
+		assert.notStrictEqual(created, true);
 		// Cleanup the nested watcher before closing
 		dw.setNestedWatching(false);
 		dw.close();
@@ -492,17 +517,15 @@ describe("DirectoryWatcher extra coverage", () => {
 		const fs = require("graceful-fs");
 
 		const { lstatSync } = fs;
-		const spy = jest
-			.spyOn(fs, "lstatSync")
-			.mockImplementation((target, ...args) => {
-				if (target === otherCase) {
-					throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
-				}
-				return lstatSync(target, ...args);
-			});
+		const spy = spyOn(fs, "lstatSync").mockImplementation((target, ...args) => {
+			if (target === otherCase) {
+				throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+			}
+			return lstatSync(target, ...args);
+		});
 		try {
-			expect(dw.getFileWithOtherCase(otherCase)).toBeUndefined();
-			expect(dw.caseInsensitive).toBeUndefined();
+			assert.strictEqual(dw.getFileWithOtherCase(otherCase), undefined);
+			assert.strictEqual(dw.caseInsensitive, undefined);
 		} finally {
 			spy.mockRestore();
 			dw.close();
@@ -528,7 +551,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		const countBefore = scanCount;
 		// Second file with case-insensitive-equal name triggers rescan
 		dw.setFileTime(fB, Date.now(), true, false, "scan (file)");
-		expect(scanCount).toBeGreaterThan(countBefore);
+		assert.ok(scanCount > countBefore);
 		dw.close();
 	});
 
@@ -551,7 +574,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			gotChange = true;
 		});
 		dw.setFileTime(target, Date.now(), false, false, "change");
-		expect(gotChange).toBe(true);
+		assert.strictEqual(gotChange, true);
 		w.close();
 		dw.close();
 	});
@@ -576,7 +599,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		});
 		// Same mtime and mtime + FS_ACCURACY(2000) < now => skip
 		dw.setFileTime(target, ts, false, false, "change");
-		expect(gotChange).toBe(false);
+		assert.strictEqual(gotChange, false);
 		w.close();
 		dw.close();
 	});
@@ -596,7 +619,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			gotChange = true;
 		});
 		dw.setFileTime(target, ts, true, true, "scan (file)");
-		expect(gotChange).toBe(false);
+		assert.strictEqual(gotChange, false);
 		w.close();
 		dw.close();
 	});
@@ -622,7 +645,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		});
 		dw.setMissing(target, false, "scan (missing)");
 		testHelper.tick(100, () => {
-			expect(gotRemove).toBe(true);
+			assert.strictEqual(gotRemove, true);
 			w.close();
 			dw.close();
 			done();
@@ -650,7 +673,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		});
 		process.nextTick(() => {
 			testHelper.tick(100, () => {
-				expect(gotChange).toBe(true);
+				assert.strictEqual(gotChange, true);
 				w.close();
 				dw.close();
 				done();
@@ -666,7 +689,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		);
 		const target = path.join(fixtures, "removed-during-scan");
 		// Still in initial scan
-		expect(dw.initialScan).toBe(true);
+		assert.strictEqual(dw.initialScan, true);
 		/** @type {Set<string>} */ (dw.initialScanRemoved).add(target);
 		const w = dw.watch(target);
 		let gotRemove = false;
@@ -674,7 +697,7 @@ describe("DirectoryWatcher extra coverage", () => {
 			gotRemove = true;
 		});
 		testHelper.tick(100, () => {
-			expect(gotRemove).toBe(true);
+			assert.strictEqual(gotRemove, true);
 			w.close();
 			dw.close();
 			done();
@@ -696,7 +719,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		});
 		dw.filesWithoutCase.set(lowerKey, 2); // more than one
 		dw.setMissing(t1, false, "scan (missing)");
-		expect(dw.filesWithoutCase.get(lowerKey)).toBe(1);
+		assert.strictEqual(dw.filesWithoutCase.get(lowerKey), 1);
 		dw.close();
 	});
 });

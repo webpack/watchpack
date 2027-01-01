@@ -1,11 +1,20 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const getWatcherManager = require("../lib/getWatcherManager");
 const reducePlan = require("../lib/reducePlan");
 const watchEventSource = require("../lib/watchEventSource");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	fn,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -20,7 +29,7 @@ try {
 	// no symlinks here
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("watchEventSource", () => {
 	it("should not throw for a rename event without filename (8FLDLG8P)", () => {
@@ -34,10 +43,10 @@ describe("watchEventSource", () => {
 			path.join(fixtures, "dir"),
 			(type, filename) => calls.push([type, filename]),
 		);
-		expect(() =>
+		assert.doesNotThrow(() =>
 			handler("rename", /** @type {string} */ (/** @type {unknown} */ (null))),
-		).not.toThrow();
-		expect(calls).toEqual([["rename", null]]);
+		);
+		assert.deepStrictEqual(calls, [["rename", null]]);
 	});
 });
 
@@ -79,23 +88,24 @@ describe("reducePlan with symlinks", () => {
 						return false;
 					}
 				});
-				expect(checked).toContain(path.join(fixtures, "root", "link"));
-				expect(new Set(checked).size).toBe(checked.length);
+				assert.ok(checked.includes(path.join(fixtures, "root", "link")));
+				assert.strictEqual(new Set(checked).size, checked.length);
 				for (const [root, entries] of reduced) {
 					for (const target of entries.values()) {
 						const rel = path.relative(root, target);
 						// no merge root above the link holds a path behind it
-						expect(
+						assert.strictEqual(
 							rel.split(path.sep).includes("link") &&
 								!root.includes(`${path.sep}link`),
-						).toBe(false);
+							false,
+						);
 					}
 				}
 			});
 		});
 	} else {
 		it("symlinks (not supported in this environment)", () => {
-			expect(symlinksSupported).toBe(false);
+			assert.strictEqual(symlinksSupported, false);
 		});
 	}
 });
@@ -106,9 +116,9 @@ describe("reducePlan symlink check", () => {
 			["/root/a/x", "a"],
 			["/root/a/y", "b"],
 		]);
-		const isSymlink = jest.fn((/** @type {string} */ _target) => false);
+		const isSymlink = fn((/** @type {string} */ _target) => false);
 		reducePlan(plan, 10, isSymlink);
-		expect(isSymlink).not.toHaveBeenCalled();
+		assert.strictEqual(isSymlink.mock.calls.length, 0);
 	});
 
 	it("should check only the directories it merges, once each", () => {
@@ -117,12 +127,12 @@ describe("reducePlan symlink check", () => {
 			["/root/a/y", "b"],
 			["/root/b/z", "c"],
 		]);
-		const isSymlink = jest.fn((/** @type {string} */ _target) => false);
+		const isSymlink = fn((/** @type {string} */ _target) => false);
 		const reduced = reducePlan(plan, 2, isSymlink);
-		expect(reduced.size).toBeLessThanOrEqual(2);
+		assert.ok(reduced.size <= 2);
 		const targets = isSymlink.mock.calls.map(([target]) => target);
-		expect(new Set(targets).size).toBe(targets.length);
-		expect(targets).not.toContain("/root/b/z");
+		assert.strictEqual(new Set(targets).size, targets.length);
+		assert.ok(!targets.includes("/root/b/z"));
 	});
 });
 
@@ -141,8 +151,11 @@ describe("getWatcherManager", () => {
 		const watcher = manager.watchDirectory(
 			`${path.join(fixtures, "trailing")}${path.sep}`,
 		);
-		expect(watcher.directoryWatcher.path).toBe(path.join(fixtures, "trailing"));
-		expect(watcher.path).toBe(path.join(fixtures, "trailing"));
+		assert.strictEqual(
+			watcher.directoryWatcher.path,
+			path.join(fixtures, "trailing"),
+		);
+		assert.strictEqual(watcher.path, path.join(fixtures, "trailing"));
 		watcher.close();
 	});
 });

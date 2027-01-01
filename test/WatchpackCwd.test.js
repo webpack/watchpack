@@ -1,9 +1,18 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	isolateModules,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -17,7 +26,7 @@ try {
 	// symlinks not supported in this environment
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -87,9 +96,9 @@ describe("cwd", () => {
 		testHelper.file(path.join("dir", "a"));
 		const [changed, removed] = await done;
 
-		expect(changes).toContain(path.join("dir", "a"));
-		expect([...changed]).toEqual(["dir"]);
-		expect(removed.size).toBe(0);
+		assert.ok(changes.includes(path.join("dir", "a")));
+		assert.deepStrictEqual([...changed], ["dir"]);
+		assert.strictEqual(removed.size, 0);
 		wp.close();
 	});
 
@@ -107,9 +116,9 @@ describe("cwd", () => {
 		testHelper.remove("a");
 		const [changed, removed] = await done;
 
-		expect(removes).toEqual(["a"]);
-		expect(changed.size).toBe(0);
-		expect([...removed]).toEqual(["a"]);
+		assert.deepStrictEqual(removes, ["a"]);
+		assert.strictEqual(changed.size, 0);
+		assert.deepStrictEqual([...removed], ["a"]);
 		wp.close();
 	});
 
@@ -131,8 +140,8 @@ describe("cwd", () => {
 		testHelper.file(path.join("dir", "a"));
 		const [changed] = await done;
 
-		expect(changes).toContain(path.join("dir", "a"));
-		expect([...changed]).toEqual(["dir"]);
+		assert.ok(changes.includes(path.join("dir", "a")));
+		assert.deepStrictEqual([...changed], ["dir"]);
 		wp.close();
 	});
 
@@ -146,7 +155,8 @@ describe("cwd", () => {
 		wp.watch({ files: [file, "b"] });
 		await isReady;
 
-		expect([...wp.fileWatchers.keys()].sort()).toEqual(
+		assert.deepStrictEqual(
+			[...wp.fileWatchers.keys()].sort(),
 			[file, path.join(fixtures, "b")].sort(),
 		);
 		wp.close();
@@ -182,8 +192,8 @@ describe("cwd", () => {
 		testHelper.file(path.join("elsewhere", "a"));
 		const [changes] = await done;
 
-		expect(changed).toEqual([reported]);
-		expect([...changes]).toEqual([reported]);
+		assert.deepStrictEqual(changed, [reported]);
+		assert.deepStrictEqual([...changes], [reported]);
 		wp.close();
 	});
 
@@ -200,37 +210,41 @@ describe("cwd", () => {
 			setTimeout(resolve, 100);
 		});
 
-		expect(removed).toEqual(["missing"]);
+		assert.deepStrictEqual(removed, ["missing"]);
 		wp.close();
 	});
 
 	it("keeps a UNC root and ignores drive letter case when reporting a path with '..' relative to it", () => {
 		/** @type {typeof Watchpack | undefined} */
 		let Win32Watchpack;
-		jest.isolateModules(() => {
-			jest.doMock("path", () => jest.requireActual("path").win32);
-			Win32Watchpack = require("../lib");
-		});
+		isolateModules(
+			() => {
+				Win32Watchpack = require("../lib");
+			},
+			{ path: path.win32 },
+		);
 		if (Win32Watchpack === undefined) throw new Error("not loaded");
-		jest.dontMock("path");
 		const wp = new Win32Watchpack({ cwd: "\\\\server\\share\\project" });
 		const relative = /** @type {{ _relative: (file: string) => string }} */ (
 			/** @type {unknown} */ (wp)
 		)._relative.bind(wp);
 
-		expect(relative("\\\\server\\share\\project\\child\\..\\missing")).toBe(
+		assert.strictEqual(
+			relative("\\\\server\\share\\project\\child\\..\\missing"),
 			"child\\..\\missing",
 		);
-		expect(relative("//server/share/project/child/../missing")).toBe(
+		assert.strictEqual(
+			relative("//server/share/project/child/../missing"),
 			"child\\..\\missing",
 		);
-		expect(relative("C:/project/src/a")).toBe("C:\\project\\src\\a");
+		assert.strictEqual(relative("C:/project/src/a"), "C:\\project\\src\\a");
 		const onDrive = new Win32Watchpack({ cwd: "C:\\project" });
-		expect(
+		assert.strictEqual(
 			/** @type {{ _relative: (file: string) => string }} */ (
 				/** @type {unknown} */ (onDrive)
 			)._relative("c:\\project\\child\\..\\missing"),
-		).toBe("child\\..\\missing");
+			"child\\..\\missing",
+		);
 		onDrive.close();
 		wp.close();
 	});
@@ -250,8 +264,8 @@ describe("cwd", () => {
 		wp.pause();
 
 		const { changes, removals } = wp.getAggregated();
-		expect([...changes]).toEqual(["dir"]);
-		expect(removals.size).toBe(0);
+		assert.deepStrictEqual([...changes], ["dir"]);
+		assert.strictEqual(removals.size, 0);
 		wp.close();
 	});
 });

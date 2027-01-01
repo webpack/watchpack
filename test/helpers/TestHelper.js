@@ -1,7 +1,6 @@
 "use strict";
 
-/* global expect */
-
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 // @ts-expect-error no need extra types
@@ -31,9 +30,9 @@ watcherManagerModule = (options) => {
 
 const checkAllWatcherClosed = () => {
 	for (const watcherManager of allWatcherManager) {
-		expect([...watcherManager.directoryWatchers.keys()]).toEqual([]);
+		assert.deepStrictEqual([...watcherManager.directoryWatchers.keys()], []);
 	}
-	expect(watchEventSource.getNumberOfWatchers()).toBe(0);
+	assert.strictEqual(watchEventSource.getNumberOfWatchers(), 0);
 };
 
 class TestHelper {
@@ -120,9 +119,7 @@ class TestHelper {
 	 * @param {string} path path to remove
 	 */
 	rm(path) {
-		// eslint-disable-next-line n/no-unsupported-features/node-builtins
 		if (typeof fs.rmSync === "function") {
-			// eslint-disable-next-line n/no-unsupported-features/node-builtins
 			fs.rmSync(path, { force: true, recursive: true });
 			return;
 		}
