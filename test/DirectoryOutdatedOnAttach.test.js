@@ -1,14 +1,24 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	restoreAllMocks,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("Directory created before a watcher attaches", () => {
 	beforeEach((done) => {
@@ -22,13 +32,13 @@ describe("Directory created before a watcher attaches", () => {
 		// closed here, not in the test, so a failure cannot leave one running
 		for (const w of watchers) w.close();
 		watchers = [];
-		jest.restoreAllMocks();
+		restoreAllMocks();
 		testHelper.after(done);
 	});
 
 	/**
 	 * @param {false | number} poll poll option
-	 * @param {jest.DoneCallback} done done callback
+	 * @param {import("./helpers/runner").DoneCallback} done done callback
 	 */
 	const expectReported = (poll, done) => {
 		// how webpack hands over between builds: the paused watcher of the
@@ -53,7 +63,7 @@ describe("Directory created before a watcher attaches", () => {
 					const next = new Watchpack(options);
 					watchers.push(next);
 					next.on("aggregated", (changes) => {
-						expect([...changes]).toEqual([dir]);
+						assert.deepStrictEqual([...changes], [dir]);
 						done();
 					});
 					next.watch({ missing: [dir], startTime });
@@ -94,7 +104,7 @@ describe("Directory created before a watcher attaches", () => {
 					const next = new Watchpack(options);
 					watchers.push(next);
 					next.on("aggregated", (changes) => {
-						expect([...changes]).toEqual([dir]);
+						assert.deepStrictEqual([...changes], [dir]);
 						done();
 					});
 					next.watch({ missing: [dir], startTime });
@@ -113,16 +123,17 @@ describe("Directory created before a watcher attaches", () => {
 		testHelper.file(path.join("dir", "a"));
 		const { watchInParentDirectory } = DirectoryWatcher.prototype;
 		let retries = 0;
-		jest
-			.spyOn(DirectoryWatcher.prototype, "watchInParentDirectory")
-			.mockImplementation(
-				/** @this {InstanceType<typeof DirectoryWatcher>} */
-				function retry() {
-					// a loop never yields to the timers, so it is cut off here
-					if (++retries > 50) return;
-					watchInParentDirectory.call(this);
-				},
-			);
+		spyOn(
+			DirectoryWatcher.prototype,
+			"watchInParentDirectory",
+		).mockImplementation(
+			/** @this {InstanceType<typeof DirectoryWatcher>} */
+			function retry() {
+				// a loop never yields to the timers, so it is cut off here
+				if (++retries > 50) return;
+				watchInParentDirectory.call(this);
+			},
+		);
 		testHelper.tick(1000, () => {
 			const w = new Watchpack({ aggregateTimeout: 100, poll: 1000 });
 			watchers.push(w);
@@ -133,7 +144,7 @@ describe("Directory created before a watcher attaches", () => {
 			testHelper.tick(500, () => {
 				testHelper.remove("dir");
 				testHelper.tick(1500, () => {
-					expect(retries).toBeLessThan(10);
+					assert.ok(retries < 10);
 					done();
 				});
 			});

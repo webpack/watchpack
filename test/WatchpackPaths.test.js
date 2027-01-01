@@ -1,15 +1,24 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -75,8 +84,9 @@ describe("Watchpack paths", () => {
 		const wp = new Watchpack({ aggregateTimeout: 50 });
 		const changes = recordChanges(wp);
 		wp.watch([abs("dir"), abs("file"), abs("later")]);
-		expect([...wp.directoryWatchers.keys()]).toEqual([abs("dir")]);
-		expect([...wp.fileWatchers.keys()].sort()).toEqual(
+		assert.deepStrictEqual([...wp.directoryWatchers.keys()], [abs("dir")]);
+		assert.deepStrictEqual(
+			[...wp.fileWatchers.keys()].sort(),
 			[abs("file"), abs("later")].sort(),
 		);
 		await ready(wp);
@@ -85,8 +95,10 @@ describe("Watchpack paths", () => {
 		testHelper.file("later");
 		await waitFor(() => changes.length >= 3);
 		wp.close();
-		expect(changes).toEqual(
-			expect.arrayContaining([path.join("dir", "a"), "file", "later"]),
+		assert.ok(
+			[path.join("dir", "a"), "file", "later"].every((item) =>
+				changes.includes(item),
+			),
 		);
 	});
 
@@ -100,21 +112,22 @@ describe("Watchpack paths", () => {
 		testHelper.file(path.join("dir", "a"));
 		await waitFor(() => changes.length > 0);
 		wp.close();
-		expect(changes).toEqual([path.join("dir", "a")]);
-		expect(wp.startTime).toBeDefined();
+		assert.deepStrictEqual(changes, [path.join("dir", "a")]);
+		assert.notStrictEqual(wp.startTime, undefined);
 	});
 
 	it("keeps the old forms of watch()", () => {
 		const wp = new Watchpack({});
 		wp.watch([abs("a")], [abs("b")], 1);
-		expect([...wp.fileWatchers.keys()]).toEqual([abs("a")]);
-		expect([...wp.directoryWatchers.keys()]).toEqual([abs("b")]);
-		expect(wp.startTime).toBe(1);
+		assert.deepStrictEqual([...wp.fileWatchers.keys()], [abs("a")]);
+		assert.deepStrictEqual([...wp.directoryWatchers.keys()], [abs("b")]);
+		assert.strictEqual(wp.startTime, 1);
 		wp.watch({ files: [abs("c")], missing: [abs("d")] });
-		expect([...wp.fileWatchers.keys()].sort()).toEqual(
+		assert.deepStrictEqual(
+			[...wp.fileWatchers.keys()].sort(),
 			[abs("c"), abs("d")].sort(),
 		);
-		expect(wp.directoryWatchers.size).toBe(0);
+		assert.strictEqual(wp.directoryWatchers.size, 0);
 		wp.close();
 	});
 
@@ -126,9 +139,9 @@ describe("Watchpack paths", () => {
 		});
 		const wp = new Watchpack({});
 		wp.watch([abs("a")], directories, 1);
-		expect([...wp.fileWatchers.keys()]).toEqual([abs("a")]);
-		expect([...wp.directoryWatchers.keys()]).toEqual([abs("b")]);
-		expect(wp.startTime).toBe(1);
+		assert.deepStrictEqual([...wp.fileWatchers.keys()], [abs("a")]);
+		assert.deepStrictEqual([...wp.directoryWatchers.keys()], [abs("b")]);
+		assert.strictEqual(wp.startTime, 1);
 		wp.close();
 	});
 
@@ -137,8 +150,8 @@ describe("Watchpack paths", () => {
 		testHelper.file("file");
 		const wp = new Watchpack({});
 		wp.watch(new Set([abs("dir"), abs("file")]).values());
-		expect([...wp.directoryWatchers.keys()]).toEqual([abs("dir")]);
-		expect([...wp.fileWatchers.keys()]).toEqual([abs("file")]);
+		assert.deepStrictEqual([...wp.directoryWatchers.keys()], [abs("dir")]);
+		assert.deepStrictEqual([...wp.fileWatchers.keys()], [abs("file")]);
 		wp.close();
 	});
 
@@ -187,7 +200,7 @@ describe("Watchpack paths", () => {
 			testHelper.file(path.join("dir", "b"));
 			await waitFor(() => changes.size >= new Set(files).size);
 			wp.close();
-			expect([...changes].sort()).toEqual([...new Set(files)].sort());
+			assert.deepStrictEqual([...changes].sort(), [...new Set(files)].sort());
 		});
 
 		it("reports a removed file once it is removed", async () => {
@@ -202,8 +215,8 @@ describe("Watchpack paths", () => {
 			testHelper.unlink("a");
 			await waitFor(() => removals.size > 0);
 			wp.close();
-			expect(before).toEqual([]);
-			expect([...removals]).toEqual([forward("a")]);
+			assert.deepStrictEqual(before, []);
+			assert.deepStrictEqual([...removals], [forward("a")]);
 		});
 
 		it("reports a missing file and a missing directory that appear", async () => {
@@ -216,7 +229,7 @@ describe("Watchpack paths", () => {
 			testHelper.dir("later-dir");
 			await waitFor(() => changes.size >= 2);
 			wp.close();
-			expect([...changes].sort()).toEqual(missing);
+			assert.deepStrictEqual([...changes].sort(), missing);
 		});
 
 		it("reports a changed file with followSymlinks", async () => {
@@ -229,7 +242,7 @@ describe("Watchpack paths", () => {
 			testHelper.file("a");
 			await waitFor(() => changes.size > 0);
 			wp.close();
-			expect([...changes]).toEqual([forward("a")]);
+			assert.deepStrictEqual([...changes], [forward("a")]);
 		});
 
 		it("reports a file changed behind a symlink with followSymlinks", async () => {
@@ -246,8 +259,8 @@ describe("Watchpack paths", () => {
 			testHelper.file(path.join("target", "a"));
 			await waitFor(() => changes.size > 0);
 			wp.close();
-			expect([...changes]).toEqual([file]);
-			expect([...removals]).toEqual([]);
+			assert.deepStrictEqual([...changes], [file]);
+			assert.deepStrictEqual([...removals], []);
 		});
 
 		it("gives the time info under the path it was given as", async () => {
@@ -263,13 +276,17 @@ describe("Watchpack paths", () => {
 			const entries = wp.getTimeInfoEntries();
 			const times = wp.getTimes();
 			wp.close();
-			expect(entries.get(abs("a"))).toHaveProperty("timestamp");
-			expect(entries.get(forward("a"))).toBe(entries.get(abs("a")));
-			expect(entries.get(forward("dir"))).toEqual({});
-			expect(entries.get(forward("later"))).toBeNull();
-			expect(times[forward("a")]).toBeGreaterThan(0);
-			expect(times[forward("a")]).toBe(times[abs("a")]);
-			expect(times[forward("later")]).toBeNull();
+			assert.notStrictEqual(
+				/** @type {Record<string, unknown>} */ (entries.get(abs("a")))
+					.timestamp,
+				undefined,
+			);
+			assert.strictEqual(entries.get(forward("a")), entries.get(abs("a")));
+			assert.deepStrictEqual(entries.get(forward("dir")), {});
+			assert.strictEqual(entries.get(forward("later")), null);
+			assert.ok(times[forward("a")] > 0);
+			assert.strictEqual(times[forward("a")], times[abs("a")]);
+			assert.strictEqual(times[forward("later")], null);
 		});
 
 		it("updates the time info in maps that are passed in again", async () => {
@@ -289,9 +306,12 @@ describe("Watchpack paths", () => {
 			await waitFor(() => changes.size > 0);
 			wp.collectTimeInfoEntries(files, directories);
 			wp.close();
-			expect(before).toHaveProperty("timestamp");
-			expect(files.get(forward("a"))).not.toBe(before);
-			expect(files.get(forward("a"))).toBe(files.get(abs("a")));
+			assert.notStrictEqual(
+				/** @type {Record<string, unknown>} */ (before).timestamp,
+				undefined,
+			);
+			assert.notStrictEqual(files.get(forward("a")), before);
+			assert.strictEqual(files.get(forward("a")), files.get(abs("a")));
 		});
 
 		it("updates the time info in maps that are passed in again when a file becomes a directory", async () => {
@@ -318,9 +338,12 @@ describe("Watchpack paths", () => {
 			});
 			wp.collectTimeInfoEntries(files, directories);
 			wp.close();
-			expect(before).toHaveProperty("timestamp");
-			expect(files.get(abs("a"))).toEqual({});
-			expect(files.get(forward("a"))).toBe(files.get(abs("a")));
+			assert.notStrictEqual(
+				/** @type {Record<string, unknown>} */ (before).timestamp,
+				undefined,
+			);
+			assert.deepStrictEqual(files.get(abs("a")), {});
+			assert.strictEqual(files.get(forward("a")), files.get(abs("a")));
 		});
 
 		it("passes errors of the parent directory to the watchers of a missing directory", async () => {
@@ -328,9 +351,7 @@ describe("Watchpack paths", () => {
 			const directoryWatcher = manager.getDirectoryWatcher(forward("missing"));
 			const watcher = directoryWatcher.watch(forward("missing"));
 			await waitFor(() => directoryWatcher.parentWatcher !== null);
-			const onError = jest
-				.spyOn(directoryWatcher, "onError")
-				.mockReturnValue(true);
+			const onError = spyOn(directoryWatcher, "onError").mockReturnValue(true);
 			const { owner } =
 				/** @type {{ owner: { onError: (err: unknown, seen: Set<unknown>, last: number) => boolean } }} */ (
 					/** @type {unknown} */ (directoryWatcher.parentWatcher)
@@ -344,9 +365,9 @@ describe("Watchpack paths", () => {
 			const ofParent = owner.onError(error(fixtures), new Set(), 0);
 			const ofSibling = owner.onError(error(abs("other")), new Set(), 0);
 			watcher.close();
-			expect(ofParent).toBe(true);
-			expect(ofSibling).toBe(false);
-			expect(onError).toHaveBeenCalledTimes(1);
+			assert.strictEqual(ofParent, true);
+			assert.strictEqual(ofSibling, false);
+			assert.strictEqual(onError.mock.calls.length, 1);
 		});
 
 		it("keeps the time info of a directory another instance watches as a file", async () => {
@@ -367,9 +388,17 @@ describe("Watchpack paths", () => {
 			const entries = wp.getTimeInfoEntries();
 			wp.close();
 			other.close();
-			expect(entries.get(forward("dir"))).toHaveProperty("safeTime");
-			expect(files.get(forward("dir"))).toEqual({});
-			expect(directories.get(forward("dir"))).toHaveProperty("safeTime");
+			assert.notStrictEqual(
+				/** @type {Record<string, unknown>} */ (entries.get(forward("dir")))
+					.safeTime,
+				undefined,
+			);
+			assert.deepStrictEqual(files.get(forward("dir")), {});
+			assert.notStrictEqual(
+				/** @type {Record<string, unknown>} */ (directories.get(forward("dir")))
+					.safeTime,
+				undefined,
+			);
 		});
 
 		it("reports a directory that is created after it was watched", async () => {
@@ -386,7 +415,7 @@ describe("Watchpack paths", () => {
 			testHelper.file(path.join("later", "a"));
 			await waitFor(() => aggregated.has(forward("later")));
 			wp.close();
-			expect([...aggregated]).toContain(forward("later"));
+			assert.ok([...aggregated].includes(forward("later")));
 		});
 	});
 });

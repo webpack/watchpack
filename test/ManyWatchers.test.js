@@ -1,14 +1,22 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const watchEventSource = require("../lib/watchEventSource");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(600000);
+setDefaultTimeout(600000);
 
 describe("ManyWatchers", () => {
 	beforeEach((done) => {
@@ -56,7 +64,10 @@ describe("ManyWatchers", () => {
 			});
 			w.on("aggregated", (changes) => {
 				console.timeEnd("detecting change event");
-				expect([...changes]).toEqual([path.join(fixtures, "4096/900/file")]);
+				assert.deepStrictEqual(
+					[...changes],
+					[path.join(fixtures, "4096/900/file")],
+				);
 				w.close();
 				done();
 			});
@@ -88,7 +99,8 @@ describe("ManyWatchers", () => {
 	});
 
 	it("should set the watcher limit based on the platform", () => {
-		expect(watchEventSource.watcherLimit).toBe(
+		assert.strictEqual(
+			watchEventSource.watcherLimit,
 			require("os").platform() === "darwin" ? 20 : 10000,
 		);
 	});

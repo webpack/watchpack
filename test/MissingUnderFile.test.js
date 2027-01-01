@@ -1,13 +1,23 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	restoreAllMocks,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("Missing file below a path that is a file (#226)", () => {
 	beforeEach((done) => {
@@ -21,7 +31,7 @@ describe("Missing file below a path that is a file (#226)", () => {
 		// closed here, not in the test, so a failure cannot leave one running
 		for (const w of watchers) w.close();
 		watchers = [];
-		jest.restoreAllMocks();
+		restoreAllMocks();
 		testHelper.after(done);
 	});
 
@@ -29,13 +39,13 @@ describe("Missing file below a path that is a file (#226)", () => {
 		// a resolver tried `foo/index.js` while `foo` is a file
 		testHelper.file("foo");
 		const missing = path.join(fixtures, "foo", "index.js");
-		const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errors = spyOn(console, "error").mockImplementation(() => {});
 		testHelper.tick(1000, () => {
 			const w = new Watchpack({ aggregateTimeout: 100 });
 			watchers.push(w);
 			w.on("change", (item) => {
-				expect(item).toBe(missing);
-				expect(errors).not.toHaveBeenCalled();
+				assert.strictEqual(item, missing);
+				assert.strictEqual(errors.mock.calls.length, 0);
 				done();
 			});
 			w.watch({ missing: [missing], startTime: Date.now() });

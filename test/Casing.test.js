@@ -1,8 +1,16 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -16,7 +24,7 @@ try {
 	fsIsCaseInsensitive = false;
 }
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 if (fsIsCaseInsensitive) {
 	describe("casing", () => {
@@ -34,12 +42,12 @@ if (fsIsCaseInsensitive) {
 			});
 			let changeEvents = 0;
 			w.on("change", (file) => {
-				expect(file).toBe(path.join(fixtures, "a"));
+				assert.strictEqual(file, path.join(fixtures, "a"));
 				changeEvents++;
 			});
 			w.on("aggregated", (changes) => {
-				expect([...changes]).toEqual([path.join(fixtures, "a")]);
-				expect(changeEvents).toBeGreaterThan(0);
+				assert.deepStrictEqual([...changes], [path.join(fixtures, "a")]);
+				assert.ok(changeEvents > 0);
 				w.close();
 				done();
 			});
@@ -63,11 +71,11 @@ if (fsIsCaseInsensitive) {
 				const files = w.getTimeInfoEntries();
 				w.close();
 
-				expect(changes).toContain(path.join(fixtures, dir));
+				assert.ok(changes.has(path.join(fixtures, dir)));
 
 				for (const file of files.keys()) {
 					if (file.endsWith("hello.txt")) {
-						expect(true).toBe(false);
+						assert.strictEqual(true, false);
 						return done(new Error("Renamed file was still in timeInfoEntries"));
 					}
 				}
@@ -97,11 +105,12 @@ if (fsIsCaseInsensitive) {
 				const files = w.getTimeInfoEntries();
 				w.close();
 
-				expect(changes).toContain(path.join(fixtures, testFileRename));
-				expect(removals).not.toContain(path.join(fixtures, testFileRename));
+				assert.ok(changes.has(path.join(fixtures, testFileRename)));
+				assert.ok(!removals.has(path.join(fixtures, testFileRename)));
 
 				// the old casing still names the renamed file
-				expect(files.get(path.join(fixtures, testFile))).toBe(
+				assert.strictEqual(
+					files.get(path.join(fixtures, testFile)),
 					files.get(path.join(fixtures, testFileRename)),
 				);
 				return done();
@@ -129,13 +138,13 @@ if (fsIsCaseInsensitive) {
 				w.watch({ files: [wrongCase] });
 				testHelper.tick(500, () => {
 					const before = w.getTimeInfoEntries().get(wrongCase);
-					expect(before).toBeTruthy();
+					assert.ok(before);
 					w.on("aggregated", () => {
 						const files = w.getTimeInfoEntries();
 						w.close();
 						const after = files.get(wrongCase);
-						expect(after).toBe(files.get(path.join(fixtures, "a")));
-						expect(after).not.toEqual(before);
+						assert.strictEqual(after, files.get(path.join(fixtures, "a")));
+						assert.notDeepStrictEqual(after, before);
 						done();
 					});
 					testHelper.file("a");
@@ -164,8 +173,8 @@ if (fsIsCaseInsensitive) {
 				testHelper.tick(500, () => {
 					const files = w.getTimeInfoEntries();
 					w.close();
-					expect(files.get(wrongCase)).toBeNull();
-					expect(files.get(path.join(fixtures, "a"))).toBeTruthy();
+					assert.strictEqual(files.get(wrongCase), null);
+					assert.ok(files.get(path.join(fixtures, "a")));
 					done();
 				});
 			});

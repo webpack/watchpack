@@ -1,11 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const { isDeepStrictEqual } = require("util");
 const gracefulFs = require("graceful-fs");
 const getWatcherManager = require("../lib/getWatcherManager");
 const Watchpack = require("../lib/index");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher")} DirectoryWatcher */
 /** @typedef {import("../lib/DirectoryWatcher").DirectoryWatcherOptions} DirectoryWatcherOptions */
@@ -28,7 +38,7 @@ try {
 	// no symlinks here
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("DirectoryWatcher", () => {
 	beforeEach((done) => {
@@ -54,9 +64,9 @@ describe("DirectoryWatcher", () => {
 		const second = dw.watch(path.join(fixtures, "a"));
 		first.close();
 		first.close();
-		expect(dw.closed).toBe(false);
+		assert.strictEqual(dw.closed, false);
 		second.close();
-		expect(dw.closed).toBe(true);
+		assert.strictEqual(dw.closed, true);
 		done();
 	});
 
@@ -78,7 +88,7 @@ describe("DirectoryWatcher", () => {
 		};
 		for (const w of watchers) w.on("change", onChange);
 		dw.forEachWatcher(target, (w) => w.emit("change", 1, "change"));
-		expect(calls).toBe(2);
+		assert.strictEqual(calls, 2);
 		for (const w of watchers) w.close();
 		done();
 	});
@@ -88,15 +98,15 @@ describe("DirectoryWatcher", () => {
 		const dw = createDirectoryWatcher(fixtures);
 		const w = dw.watch(fixtures);
 		testHelper.tick(300, () => {
-			const readdir = jest.spyOn(gracefulFs, "readdir");
+			const readdir = spyOn(gracefulFs, "readdir");
 			dw.doScan(false);
 			dw.doScan(false);
 			dw.doScan(false);
 			testHelper.tick(300, () => {
-				expect(dw.scanning).toBe(false);
-				expect(dw.scanAgain).toBe(false);
+				assert.strictEqual(dw.scanning, false);
+				assert.strictEqual(dw.scanAgain, false);
 				// the scan that ran and the one queued meanwhile, not discarded
-				expect(readdir.mock.calls.length).toBeGreaterThanOrEqual(2);
+				assert.ok(readdir.mock.calls.length >= 2);
 				readdir.mockRestore();
 				w.close();
 				done();
@@ -110,25 +120,29 @@ describe("DirectoryWatcher", () => {
 		for (let i = 0; i < 1500; i++) {
 			dw.setRemovedTime(path.join(fixtures, `file-${i}`));
 		}
-		expect(dw.removedTimes.size).toBe(1000);
+		assert.strictEqual(dw.removedTimes.size, 1000);
 		// the keys are the full paths, lower cased
 		const key = (/** @type {string} */ name) =>
 			path.join(fixtures, name).toLowerCase();
-		expect(dw.removedTimes.has(key("file-1499"))).toBe(true);
-		expect(dw.removedTimes.has(key("file-500"))).toBe(true);
-		expect(dw.removedTimes.has(key("file-499"))).toBe(false);
+		assert.strictEqual(dw.removedTimes.has(key("file-1499")), true);
+		assert.strictEqual(dw.removedTimes.has(key("file-500")), true);
+		assert.strictEqual(dw.removedTimes.has(key("file-499")), false);
 		w.close();
 	});
 
 	it("should keep a single poll timer (FNHLF9KR)", () => {
 		const dw = createDirectoryWatcher(fixtures, { poll: 10000 });
 		const w = dw.watch(fixtures);
-		const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+		const clearTimeoutSpy = spyOn(global, "clearTimeout");
 		dw.onScanFinished();
 		const first = dw.timeout;
 		dw.onScanFinished();
-		expect(dw.timeout).not.toBe(first);
-		expect(clearTimeoutSpy).toHaveBeenCalledWith(first);
+		assert.notStrictEqual(dw.timeout, first);
+		assert.ok(
+			clearTimeoutSpy.mock.calls.some((args) =>
+				isDeepStrictEqual(args, [first]),
+			),
+		);
 		clearTimeoutSpy.mockRestore();
 		w.close();
 	});
@@ -139,13 +153,13 @@ describe("DirectoryWatcher", () => {
 		const w = dw.watch(fixtures);
 		const target = path.join(fixtures, "kind");
 		testHelper.tick(300, () => {
-			expect(dw.directories.has(target)).toBe(true);
+			assert.strictEqual(dw.directories.has(target), true);
 			dw.setFileTime(target, Date.now(), false, false, "change");
-			expect(dw.directories.has(target)).toBe(false);
-			expect(dw.files.has(target)).toBe(true);
+			assert.strictEqual(dw.directories.has(target), false);
+			assert.strictEqual(dw.files.has(target), true);
 			dw.setDirectory(target, Date.now(), false, "change");
-			expect(dw.files.has(target)).toBe(false);
-			expect(dw.directories.has(target)).toBe(true);
+			assert.strictEqual(dw.files.has(target), false);
+			assert.strictEqual(dw.directories.has(target), true);
 			w.close();
 			done();
 		});
@@ -161,8 +175,8 @@ describe("DirectoryWatcher", () => {
 			/** @type {import("../lib/index").TimeInfoEntries} */
 			const directories = new Map();
 			dw.collectTimeInfoEntries(files, directories);
-			expect(files.get(dir)).toBeNull();
-			expect(directories.get(dir)).toBeNull();
+			assert.strictEqual(files.get(dir), null);
+			assert.strictEqual(directories.get(dir), null);
 			w.close();
 			done();
 		});
@@ -180,7 +194,7 @@ describe("DirectoryWatcher", () => {
 			/** @type {import("../lib/index").TimeInfoEntries} */
 			const directories = new Map([[sub, entry]]);
 			dw.collectTimeInfoEntries(files, directories);
-			expect(directories.get(sub)).toBe(entry);
+			assert.strictEqual(directories.get(sub), entry);
 			w.close();
 			done();
 		});
@@ -205,7 +219,7 @@ describe("DirectoryWatcher", () => {
 						 * @param {unknown} type type
 						 */
 						(_file, _mtime, type) => {
-							expect(type).toBe("watch (outdated on attach)");
+							assert.strictEqual(type, "watch (outdated on attach)");
 							first.close();
 							second.close();
 							done();
@@ -223,7 +237,7 @@ describe("DirectoryWatcher", () => {
 			const dw = createDirectoryWatcher("relative-missing");
 			const w = dw.watch("relative-missing");
 			testHelper.tick(300, () => {
-				expect(dw.parentWatcher).not.toBeNull();
+				assert.notStrictEqual(dw.parentWatcher, null);
 				w.close();
 				process.chdir(cwd);
 				done();
@@ -242,7 +256,7 @@ describe("DirectoryWatcher", () => {
 			path.join(fixtures, "link"),
 			path.join(__dirname, "x"),
 		);
-		expect(dw._symlinkTargetWatchers.size).toBe(0);
+		assert.strictEqual(dw._symlinkTargetWatchers.size, 0);
 	});
 
 	it("should see a link to an ancestor of a directory named like `..app` as a cycle", () => {
@@ -250,12 +264,13 @@ describe("DirectoryWatcher", () => {
 		const dir = path.join(fixtures, "..app");
 		const dw = createDirectoryWatcher(dir, { followSymlinks: true });
 		const w = dw.watch(dir);
-		expect(
+		assert.strictEqual(
 			dw.followSymlinkDirectory(
 				path.join(dir, "link"),
 				fs.realpathSync(fixtures),
 			),
-		).toBe(false);
+			false,
+		);
 		w.close();
 	});
 
@@ -263,7 +278,7 @@ describe("DirectoryWatcher", () => {
 		const dw = createDirectoryWatcher(fixtures, { followSymlinks: true });
 		const w = dw.watch(fixtures);
 		dw.resolveSymlink(path.join(fixtures, "link"), (kind) => {
-			expect(kind).toBe("stale");
+			assert.strictEqual(kind, "stale");
 			done();
 		});
 		w.close();
@@ -291,20 +306,18 @@ describe("DirectoryWatcher", () => {
 				w.close();
 				stat(target, callback);
 			};
-			const spy = jest
-				.spyOn(gracefulFs, "stat")
-				.mockImplementationOnce(
-					/** @type {typeof gracefulFs.stat} */ (
-						/** @type {unknown} */ (closeFirst)
-					),
-				);
+			const spy = spyOn(gracefulFs, "stat").mockImplementationOnce(
+				/** @type {typeof gracefulFs.stat} */ (
+					/** @type {unknown} */ (closeFirst)
+				),
+			);
 			dw.resolveSymlink(link, (kind) => {
 				spy.mockRestore();
-				expect(closedDuringStat).toEqual([
+				assert.deepStrictEqual(closedDuringStat, [
 					fs.realpathSync(path.join(fixtures, "a", "target")),
 				]);
-				expect(dw.closed).toBe(true);
-				expect(kind).toBe("stale");
+				assert.strictEqual(dw.closed, true);
+				assert.strictEqual(kind, "stale");
 				done();
 			});
 		});
@@ -331,20 +344,18 @@ describe("DirectoryWatcher", () => {
 				err.code = "ENOENT";
 				process.nextTick(callback, err);
 			};
-			const spy = jest
-				.spyOn(gracefulFs, "stat")
-				.mockImplementationOnce(
-					/** @type {typeof gracefulFs.stat} */ (
-						/** @type {unknown} */ (failStat)
-					),
-				);
+			const spy = spyOn(gracefulFs, "stat").mockImplementationOnce(
+				/** @type {typeof gracefulFs.stat} */ (
+					/** @type {unknown} */ (failStat)
+				),
+			);
 			dw.resolveSymlink(link, (kind) => {
 				spy.mockRestore();
 				try {
-					expect(failed).toEqual([
+					assert.deepStrictEqual(failed, [
 						fs.realpathSync(path.join(fixtures, "a", "target")),
 					]);
-					expect(kind).toBe("other");
+					assert.strictEqual(kind, "other");
 				} finally {
 					w.close();
 				}
@@ -367,8 +378,8 @@ describe("DirectoryWatcher", () => {
 				removed = true;
 			});
 			testHelper.tick(500, () => {
-				expect(removed).toBe(false);
-				expect(dw.files.has(path.join(fixtures, name))).toBe(true);
+				assert.strictEqual(removed, false);
+				assert.strictEqual(dw.files.has(path.join(fixtures, name)), true);
 				w.close();
 				done();
 			});
@@ -387,7 +398,7 @@ describe("DirectoryWatcher", () => {
 			testHelper.tick(500, () => {
 				testHelper.rm(path.join(fixtures, "foo"));
 				testHelper.tick(1000, () => {
-					expect(removed).toEqual(["foo"]);
+					assert.deepStrictEqual(removed, ["foo"]);
 					upper.close();
 					lower.close();
 					done();
@@ -409,7 +420,7 @@ describe("DirectoryWatcher", () => {
 				testHelper.tick(1000, () => {
 					testHelper.file(path.join("replaced", "new"));
 					testHelper.tick(1000, () => {
-						expect(changes).toContain(path.join(dir, "new"));
+						assert.ok(changes.includes(path.join(dir, "new")));
 						w.close();
 						done();
 					});
@@ -433,7 +444,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 		const dir = path.join(fixtures, "dir");
 		const w = new Watchpack({ aggregateTimeout: 100 });
 		w.on("remove", (file) => {
-			expect(file).toBe(dir);
+			assert.strictEqual(file, dir);
 			w.close();
 			done();
 		});
@@ -463,7 +474,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 				testHelper.tick(1000, () => {
 					testHelper.file(path.join("target", "inner"));
 					testHelper.tick(1000, () => {
-						expect(changes).toContain(path.join(dir, "link", "inner"));
+						assert.ok(changes.includes(path.join(dir, "link", "inner")));
 						w.close();
 						done();
 					});
@@ -499,7 +510,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 			const w = new Watchpack({ followSymlinks: true });
 			w.watch([], [path.join(fixtures, "app")], Date.now());
 			testHelper.tick(2000, () => {
-				expect(w.watcherManager.directoryWatchers.size).toBeLessThan(15);
+				assert.ok(w.watcherManager.directoryWatchers.size < 15);
 				w.close();
 				done();
 			});
@@ -516,7 +527,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 				changes.length = 0;
 				testHelper.file(path.join("target", "inner"));
 				testHelper.tick(1000, () => {
-					expect(changes).toContain(expected);
+					assert.ok(changes.includes(expected));
 					w.close();
 					done();
 				});
@@ -549,7 +560,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 						dw._followedSymlinkDirs
 					).keys(),
 				];
-				expect(followed).toHaveLength(1);
+				assert.strictEqual(followed.length, 1);
 				const survivor =
 					followed[0] === path.join(dir, "link1") ? "link2" : "link1";
 				fs.unlinkSync(followed[0]);
@@ -622,7 +633,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 				testHelper.tick(1000, () => {
 					testHelper.file(path.join("tree", "inner"));
 					testHelper.tick(1000, () => {
-						expect(changes).toContain(path.join(dir, "link", "inner"));
+						assert.ok(changes.includes(path.join(dir, "link", "inner")));
 						w.close();
 						done();
 					});
@@ -655,7 +666,7 @@ describe("Watchpack with DirectoryWatcher", () => {
 					changes.length = 0;
 					testHelper.file(path.join("tree", "pkg", "inner"));
 					testHelper.tick(1000, () => {
-						expect(changes).toContain(path.join(dir, "link", "inner"));
+						assert.ok(changes.includes(path.join(dir, "link", "inner")));
 						w.close();
 						done();
 					});
@@ -723,10 +734,10 @@ describe("Watchpack with DirectoryWatcher", () => {
 				const dw = /** @type {import("../lib/index").DirectoryWatcher} */ (
 					w.watcherManager.directoryWatchers.get(dir)
 				);
-				expect(dw._symlinkTargetWatchers.size).toBe(1);
+				assert.strictEqual(dw._symlinkTargetWatchers.size, 1);
 				fs.unlinkSync(path.join(dir, "link"));
 				testHelper.tick(1000, () => {
-					expect(dw._symlinkTargetWatchers.size).toBe(0);
+					assert.strictEqual(dw._symlinkTargetWatchers.size, 0);
 					w.close();
 					done();
 				});

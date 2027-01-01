@@ -1,17 +1,26 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const gracefulFs = require("graceful-fs");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const IS_OSX = require("os").platform() === "darwin";
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {number} ms milliseconds
@@ -147,10 +156,11 @@ describe("awaitWriteFinish", () => {
 		);
 		await sleep(800);
 
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			`add ${path.join("dir", "a")}`,
-		]);
-		expect(events[0].time).toBeGreaterThanOrEqual(lastWrite + 300);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			[`add ${path.join("dir", "a")}`],
+		);
+		assert.ok(events[0].time >= lastWrite + 300);
 		wp.close();
 	});
 
@@ -167,10 +177,11 @@ describe("awaitWriteFinish", () => {
 		const lastWrite = await writeSlowly(path.join(fixtures, "a"), 5, 100);
 		await sleep(800);
 
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			"change a",
-		]);
-		expect(events[0].time).toBeGreaterThanOrEqual(lastWrite + 300);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			["change a"],
+		);
+		assert.ok(events[0].time >= lastWrite + 300);
 		wp.close();
 	});
 
@@ -187,7 +198,7 @@ describe("awaitWriteFinish", () => {
 		testHelper.remove(path.join("dir", "a"));
 		await sleep(800);
 
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -214,11 +225,12 @@ describe("awaitWriteFinish", () => {
 		);
 		await sleep(1000);
 
-		expect(removals).toEqual([]);
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			`change ${path.join("dir", "a")}`,
-		]);
-		expect(events[0].time).toBeGreaterThanOrEqual(lastWrite + 300);
+		assert.deepStrictEqual(removals, []);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			[`change ${path.join("dir", "a")}`],
+		);
+		assert.ok(events[0].time >= lastWrite + 300);
 		wp.close();
 	});
 
@@ -236,13 +248,13 @@ describe("awaitWriteFinish", () => {
 
 		testHelper.file(path.join("dir", "a"));
 		await sleep(500);
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.pause();
 
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		const { changes, removals } = wp.getAggregated();
-		expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-		expect(removals.size).toBe(0);
+		assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+		assert.strictEqual(removals.size, 0);
 		wp.close();
 	});
 
@@ -264,10 +276,13 @@ describe("awaitWriteFinish", () => {
 		testHelper.remove("dir");
 		await sleep(1000);
 
-		expect(events.filter(({ kind }) => kind === "add")).toEqual([]);
+		assert.deepStrictEqual(
+			events.filter(({ kind }) => kind === "add"),
+			[],
+		);
 		const [changes, removals] = seen[seen.length - 1];
-		expect(changes.has(dir)).toBe(false);
-		expect(removals.has(dir)).toBe(true);
+		assert.strictEqual(changes.has(dir), false);
+		assert.strictEqual(removals.has(dir), true);
 		wp.close();
 	});
 
@@ -293,8 +308,8 @@ describe("awaitWriteFinish", () => {
 		await settle();
 		await sleep(800);
 
-		expect(events).toEqual([]);
-		expect(wp.getAggregated().changes.size).toBe(0);
+		assert.deepStrictEqual(events, []);
+		assert.strictEqual(wp.getAggregated().changes.size, 0);
 		wp.close();
 	});
 
@@ -308,26 +323,25 @@ describe("awaitWriteFinish", () => {
 		await isReady;
 		await settle();
 		const events = record(wp);
-		const lstat = jest
-			.spyOn(
-				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
-					/** @type {unknown} */ (gracefulFs)
-				),
-				"lstat",
-			)
-			.mockImplementationOnce((file, callback) => {
-				const err = /** @type {NodeJS.ErrnoException} */ (new Error("EACCES"));
-				err.code = "EACCES";
-				process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
-			});
+		const lstat = spyOn(
+			/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+				/** @type {unknown} */ (gracefulFs)
+			),
+			"lstat",
+		).mockImplementationOnce((file, callback) => {
+			const err = /** @type {NodeJS.ErrnoException} */ (new Error("EACCES"));
+			err.code = "EACCES";
+			process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
+		});
 
 		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
 		await sleep(50);
 		lstat.mockRestore();
 
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			`change ${path.join("dir", "a")}`,
-		]);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			[`change ${path.join("dir", "a")}`],
+		);
 		wp.close();
 	});
 
@@ -349,12 +363,13 @@ describe("awaitWriteFinish", () => {
 		wp._onChange(dir, Date.now(), path.join(dir, "gone"), "change", "add");
 		await sleep(700);
 
-		expect(events).toEqual([]);
-		expect(
+		assert.deepStrictEqual(events, []);
+		assert.strictEqual(
 			/** @type {{ _pendingWrites: Map<string, unknown> }} */ (
 				/** @type {unknown} */ (wp)
 			)._pendingWrites.size,
-		).toBe(0);
+			0,
+		);
 		wp.close();
 	});
 
@@ -374,7 +389,7 @@ describe("awaitWriteFinish", () => {
 		wp._onChange(dir, Date.now(), file, "rename", "unlink");
 		await sleep(800);
 
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -393,7 +408,7 @@ describe("awaitWriteFinish", () => {
 		wp._onRemove(dir, dir, "change");
 		await sleep(800);
 
-		expect(events).toEqual([]);
+		assert.deepStrictEqual(events, []);
 		wp.close();
 	});
 
@@ -410,19 +425,21 @@ describe("awaitWriteFinish", () => {
 		await isReady;
 		await settle();
 		const events = record(wp);
-		expect(
+		assert.deepStrictEqual(
 			/** @type {{ _awaitWriteFinish: unknown }} */ (
 				/** @type {unknown} */ (wp)
 			)._awaitWriteFinish,
-		).toEqual({ stabilityThreshold: 0, pollInterval: 0 });
+			{ stabilityThreshold: 0, pollInterval: 0 },
+		);
 
 		const changed = nextChange(wp);
 		wp._onChange(dir, Date.now(), path.join(dir, "a"), "change", "change");
 		await changed;
 
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			`change ${path.join("dir", "a")}`,
-		]);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			[`change ${path.join("dir", "a")}`],
+		);
 		wp.close();
 	});
 
@@ -443,9 +460,8 @@ describe("awaitWriteFinish", () => {
 			);
 		const realLstat = fsWithLstat.lstat;
 		let lateWrite = 0;
-		const lstat = jest
-			.spyOn(fsWithLstat, "lstat")
-			.mockImplementation((target, callback) => {
+		const lstat = spyOn(fsWithLstat, "lstat").mockImplementation(
+			(target, callback) => {
 				realLstat(target, (/** @type {unknown[]} */ ...args) => {
 					// written again after the check read it: what it read is outdated
 					const [pending] =
@@ -464,7 +480,8 @@ describe("awaitWriteFinish", () => {
 					}
 					/** @type {(...args: unknown[]) => void} */ (callback)(...args);
 				});
-			});
+			},
+		);
 
 		wp._onChange(dir, Date.now(), file, "change", "change");
 		await new Promise((resolve) => {
@@ -472,9 +489,9 @@ describe("awaitWriteFinish", () => {
 		});
 		lstat.mockRestore();
 
-		expect(lateWrite).toBeGreaterThan(0);
-		expect(events).toHaveLength(1);
-		expect(events[0].time - lateWrite).toBeGreaterThanOrEqual(350);
+		assert.ok(lateWrite > 0);
+		assert.strictEqual(events.length, 1);
+		assert.ok(events[0].time - lateWrite >= 350);
 		wp.close();
 	});
 
@@ -492,9 +509,10 @@ describe("awaitWriteFinish", () => {
 		testHelper.symlinkFile(path.join("dir", "link"), "missing");
 		await changed;
 
-		expect(events.map(({ kind, file }) => `${kind} ${file}`)).toEqual([
-			`add ${path.join("dir", "link")}`,
-		]);
+		assert.deepStrictEqual(
+			events.map(({ kind, file }) => `${kind} ${file}`),
+			[`add ${path.join("dir", "link")}`],
+		);
 		wp.close();
 	});
 
@@ -517,7 +535,7 @@ describe("awaitWriteFinish", () => {
 		wp._onChange(dir, 1000, file, "change", "change");
 		await changed;
 
-		expect(times).toEqual([fs.statSync(file).mtimeMs]);
+		assert.deepStrictEqual(times, [fs.statSync(file).mtimeMs]);
 		wp.close();
 	});
 
@@ -531,18 +549,16 @@ describe("awaitWriteFinish", () => {
 		wp.watch([dir]);
 		await isReady;
 		await settle();
-		const lstat = jest
-			.spyOn(
-				/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
-					/** @type {unknown} */ (gracefulFs)
-				),
-				"lstat",
-			)
-			.mockImplementationOnce((target, callback) => {
-				const err = /** @type {NodeJS.ErrnoException} */ (new Error("ENOENT"));
-				err.code = "ENOENT";
-				process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
-			});
+		const lstat = spyOn(
+			/** @type {Record<string, (...args: unknown[]) => unknown>} */ (
+				/** @type {unknown} */ (gracefulFs)
+			),
+			"lstat",
+		).mockImplementationOnce((target, callback) => {
+			const err = /** @type {NodeJS.ErrnoException} */ (new Error("ENOENT"));
+			err.code = "ENOENT";
+			process.nextTick(/** @type {(err: Error) => void} */ (callback), err);
+		});
 		const pendingWrites =
 			/** @type {{ _pendingWrites?: Map<string, { gone: boolean }> }} */ (
 				/** @type {unknown} */ (wp)
@@ -564,7 +580,7 @@ describe("awaitWriteFinish", () => {
 		wp._onChange(dir, Date.now(), file, "change", "change");
 		wp.pause();
 
-		expect([...wp.getAggregated().changes]).toEqual([dir]);
+		assert.deepStrictEqual([...wp.getAggregated().changes], [dir]);
 		wp.close();
 	});
 
@@ -572,6 +588,6 @@ describe("awaitWriteFinish", () => {
 		const wp = create({ awaitWriteFinish: true });
 		wp.close();
 
-		expect(wp.getAggregated().changes.size).toBe(0);
+		assert.strictEqual(wp.getAggregated().changes.size, 0);
 	});
 });

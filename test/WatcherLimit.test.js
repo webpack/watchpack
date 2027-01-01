@@ -1,14 +1,24 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	restoreAllMocks,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("Watcher limit of the system (#46)", () => {
 	beforeEach((done) => {
@@ -22,7 +32,7 @@ describe("Watcher limit of the system (#46)", () => {
 		// closed here, not in the test, so a failure cannot leave one running
 		for (const w of watchers) w.close();
 		watchers = [];
-		jest.restoreAllMocks();
+		restoreAllMocks();
 		testHelper.after(done);
 	});
 
@@ -33,7 +43,7 @@ describe("Watcher limit of the system (#46)", () => {
 		testHelper.file(path.join("dir", "a"));
 		const { watch } = fs;
 		let watchCalls = 0;
-		jest.spyOn(fs, "watch").mockImplementation((target, ...args) => {
+		spyOn(fs, "watch").mockImplementation((target, ...args) => {
 			if (target === dir) {
 				watchCalls++;
 				throw Object.assign(
@@ -48,7 +58,7 @@ describe("Watcher limit of the system (#46)", () => {
 				...args,
 			);
 		});
-		const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+		const errors = spyOn(console, "error").mockImplementation(() => {});
 		testHelper.tick(1000, () => {
 			const w = new Watchpack({ aggregateTimeout: 100 });
 			watchers.push(w);
@@ -61,13 +71,15 @@ describe("Watcher limit of the system (#46)", () => {
 			w.on("change", (item) => {
 				// coarse timestamps can report the file in the initial scan
 				if (!edited) return;
-				expect(item).toBe(file);
-				expect(removed).toEqual([]);
+				assert.strictEqual(item, file);
+				assert.deepStrictEqual(removed, []);
 				// tried once, not again and again
-				expect(watchCalls).toBeLessThanOrEqual(1);
-				expect(
-					errors.mock.calls.filter((call) => /ENOSPC/.test(String(call[0]))),
-				).toHaveLength(watchCalls);
+				assert.ok(watchCalls <= 1);
+				assert.strictEqual(
+					errors.mock.calls.filter((call) => /ENOSPC/.test(String(call[0])))
+						.length,
+					watchCalls,
+				);
 				done();
 			});
 			w.watch({ files: [file], startTime: Date.now() });

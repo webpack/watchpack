@@ -1,11 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const { performance } = require("perf_hooks");
 const fs = require("graceful-fs");
 const DirectoryWatcher = require("../lib/DirectoryWatcher");
 const getWatcherManager = require("../lib/getWatcherManager");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	restoreAllMocks,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher").DirectoryWatcherOptions} DirectoryWatcherOptions */
 
@@ -39,7 +49,7 @@ function getDirectoryWatcher(directoryPath, options) {
 	return directoryWatcher;
 }
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 describe("DirectoryWatcher", () => {
 	beforeEach((done) => {
@@ -73,19 +83,26 @@ describe("DirectoryWatcher", () => {
 		const upper = path.join(fixtures, "SUB");
 		dw.setDirectoryEntry(lower, true);
 		dw.setDirectoryEntry(upper, true);
-		expect([...dw.directoriesWithoutCase]).toEqual([[lower.toLowerCase(), 2]]);
+		assert.deepStrictEqual(
+			[...dw.directoriesWithoutCase],
+			[[lower.toLowerCase(), 2]],
+		);
 		// an unrelated name returns before looking through the directories
-		const keys = jest.spyOn(dw.directories, "keys");
-		expect(
+		const keys = spyOn(dw.directories, "keys");
+		assert.strictEqual(
 			dw.getDirectoryWithOtherCase(path.join(fixtures, "other")),
-		).toBeUndefined();
-		expect(keys).not.toHaveBeenCalled();
+			undefined,
+		);
+		assert.strictEqual(keys.mock.calls.length, 0);
 		keys.mockRestore();
 
 		dw.deleteDirectoryEntry(upper);
-		expect([...dw.directoriesWithoutCase]).toEqual([[lower.toLowerCase(), 1]]);
+		assert.deepStrictEqual(
+			[...dw.directoriesWithoutCase],
+			[[lower.toLowerCase(), 1]],
+		);
 		dw.deleteDirectoryEntry(lower);
-		expect(dw.directoriesWithoutCase.size).toBe(0);
+		assert.strictEqual(dw.directoriesWithoutCase.size, 0);
 		// the last watcher closes the directory watcher
 		w.close();
 	});
@@ -109,16 +126,17 @@ describe("DirectoryWatcher", () => {
 		};
 
 		afterEach(() => {
-			jest.restoreAllMocks();
+			restoreAllMocks();
 		});
 
 		it("ignores the removal of an unknown directory", async () => {
 			const { dw, close } = await scanned();
 			dw.setDirectoryEntry(path.join(fixtures, "sub"), true);
 			dw.deleteDirectoryEntry(path.join(fixtures, "SUB"));
-			expect([...dw.directoriesWithoutCase]).toEqual([
-				[path.join(fixtures, "sub").toLowerCase(), 1],
-			]);
+			assert.deepStrictEqual(
+				[...dw.directoriesWithoutCase],
+				[[path.join(fixtures, "sub").toLowerCase(), 1]],
+			);
 			close();
 		});
 
@@ -126,10 +144,11 @@ describe("DirectoryWatcher", () => {
 			const { dw, close } = await scanned();
 			dw.caseInsensitive = undefined;
 			dw.setDirectoryEntry(path.join(fixtures, "sub"), true);
-			expect(
+			assert.strictEqual(
 				dw.getDirectoryWithOtherCase(path.join(fixtures, "SUB")),
-			).toBeUndefined();
-			expect(dw.caseInsensitive).toBeUndefined();
+				undefined,
+			);
+			assert.strictEqual(dw.caseInsensitive, undefined);
 			close();
 		});
 
@@ -145,11 +164,11 @@ describe("DirectoryWatcher", () => {
 				return;
 			}
 			const { existsSync } = fs;
-			jest
-				.spyOn(fs, "existsSync")
-				.mockImplementation((file) => file !== sub && existsSync(file));
-			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
-			expect(dw.caseInsensitive).toBeUndefined();
+			spyOn(fs, "existsSync").mockImplementation(
+				(file) => file !== sub && existsSync(file),
+			);
+			assert.strictEqual(dw.getDirectoryWithOtherCase(upper), undefined);
+			assert.strictEqual(dw.caseInsensitive, undefined);
 			close();
 		});
 
@@ -163,11 +182,11 @@ describe("DirectoryWatcher", () => {
 				close();
 				return;
 			}
-			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
-			expect(dw.caseInsensitive).toBe(false);
-			const lstatSync = jest.spyOn(fs, "lstatSync");
-			expect(dw.getDirectoryWithOtherCase(upper)).toBeUndefined();
-			expect(lstatSync).not.toHaveBeenCalled();
+			assert.strictEqual(dw.getDirectoryWithOtherCase(upper), undefined);
+			assert.strictEqual(dw.caseInsensitive, false);
+			const lstatSync = spyOn(fs, "lstatSync");
+			assert.strictEqual(dw.getDirectoryWithOtherCase(upper), undefined);
+			assert.strictEqual(lstatSync.mock.calls.length, 0);
 			close();
 		});
 	});
@@ -176,8 +195,8 @@ describe("DirectoryWatcher", () => {
 		const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 		const a = directoryWatcher.watch(path.join(fixtures, "a"));
 		a.on("change", (mtime) => {
-			expect(typeof mtime).toBe("number");
-			expect(Object.keys(directoryWatcher.getTimes()).sort()).toEqual([
+			assert.strictEqual(typeof mtime, "number");
+			assert.deepStrictEqual(Object.keys(directoryWatcher.getTimes()).sort(), [
 				path.join(fixtures, "a"),
 			]);
 			a.close();
@@ -194,7 +213,7 @@ describe("DirectoryWatcher", () => {
 		testHelper.tick(1000, () => {
 			const a = directoryWatcher.watch(path.join(fixtures, "a"));
 			a.on("change", (mtime) => {
-				expect(typeof mtime).toBe("number");
+				assert.strictEqual(typeof mtime, "number");
 				a.close();
 				done();
 			});
@@ -210,7 +229,7 @@ describe("DirectoryWatcher", () => {
 			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 			const a = directoryWatcher.watch(path.join(fixtures, "a"));
 			a.on("change", () => {
-				expect(true).toBe(false);
+				assert.strictEqual(true, false);
 				throw new Error("should not be detected");
 			});
 			testHelper.tick(() => {
@@ -228,7 +247,7 @@ describe("DirectoryWatcher", () => {
 				const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 				const a = directoryWatcher.watch(path.join(fixtures, "a"), +start);
 				a.on("change", () => {
-					expect(true).toBe(true);
+					assert.strictEqual(true, true);
 					a.close();
 					done();
 				});
@@ -248,7 +267,7 @@ describe("DirectoryWatcher", () => {
 				 * @param {unknown} type type
 				 */
 				(mtime, type) => {
-					expect(true).toBe(false);
+					assert.strictEqual(true, false);
 					throw new Error(
 						`should not be detected (${type} mtime=${mtime} now=${Date.now()})`,
 					);
@@ -281,7 +300,7 @@ describe("DirectoryWatcher", () => {
 				let count = 20;
 				let wasChanged = false;
 				a.on("change", (mtime) => {
-					expect(typeof mtime).toBe("number");
+					assert.strictEqual(typeof mtime, "number");
 					if (!wasChanged) return;
 					wasChanged = false;
 					if (count-- <= 0) {
@@ -307,7 +326,7 @@ describe("DirectoryWatcher", () => {
 		const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 		const a = directoryWatcher.watch(path.join(fixtures, "a"));
 		a.on("remove", () => {
-			expect(true).toBe(true);
+			assert.strictEqual(true, true);
 			a.close();
 			done();
 		});
@@ -333,7 +352,7 @@ describe("DirectoryWatcher", () => {
 				for (const [, w] of wm.directoryWatchers) {
 					w.close();
 				}
-				expect(initialMissing).toBe(true);
+				assert.strictEqual(initialMissing, true);
 				done();
 			});
 		});
@@ -356,7 +375,7 @@ describe("DirectoryWatcher", () => {
 				for (const [, w] of wm.directoryWatchers) {
 					w.close();
 				}
-				expect(initialMissing).toBe(false);
+				assert.strictEqual(initialMissing, false);
 				done();
 			});
 		});
@@ -364,7 +383,7 @@ describe("DirectoryWatcher", () => {
 
 	if (!Number(process.env.WATCHPACK_POLLING)) {
 		it("should log errors emitted from watcher to stderr", (done) => {
-			const errorSpy = jest.spyOn(console, "error");
+			const errorSpy = spyOn(console, "error");
 			const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 			const a = directoryWatcher.watch(path.join(fixtures, "a"));
 			if (!directoryWatcher.watcher) {
@@ -375,7 +394,7 @@ describe("DirectoryWatcher", () => {
 
 			testHelper.tick(() => {
 				a.close();
-				expect(errorSpy).toHaveBeenCalled();
+				assert.ok(errorSpy.mock.calls.length > 0);
 				done();
 			});
 		});
@@ -421,9 +440,7 @@ describe("DirectoryWatcher", () => {
 						return originalLstatSync(target, ...args);
 					};
 
-					const errorSpy = jest
-						.spyOn(console, "error")
-						.mockImplementation(() => {});
+					const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 					const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 					const a = directoryWatcher.watch(path.join(fixtures, "a"));
 
@@ -435,7 +452,7 @@ describe("DirectoryWatcher", () => {
 							.map((call) => String(call[0]))
 							.filter((msg) => msg.includes("initial scan"));
 						errorSpy.mockRestore();
-						expect(printed).toEqual([]);
+						assert.deepStrictEqual(printed, []);
 						done();
 					});
 				});
@@ -463,9 +480,7 @@ describe("DirectoryWatcher", () => {
 					originalReaddir(target, cb);
 				};
 
-				const errorSpy = jest
-					.spyOn(console, "error")
-					.mockImplementation(() => {});
+				const errorSpy = spyOn(console, "error").mockImplementation(() => {});
 				const directoryWatcher = getDirectoryWatcher(fixtures, EMPTY_OPTIONS);
 				const a = directoryWatcher.watch(path.join(fixtures, "a"));
 
@@ -477,7 +492,7 @@ describe("DirectoryWatcher", () => {
 						.map((call) => String(call[0]))
 						.filter((msg) => msg.includes("initial scan"));
 					errorSpy.mockRestore();
-					expect(printed).toEqual([]);
+					assert.deepStrictEqual(printed, []);
 					done();
 				});
 			});
@@ -509,9 +524,9 @@ describe("DirectoryWatcher", () => {
 							originalLstat(target, cb);
 						};
 
-						const errorSpy = jest
-							.spyOn(console, "error")
-							.mockImplementation(() => {});
+						const errorSpy = spyOn(console, "error").mockImplementation(
+							() => {},
+						);
 						directoryWatcher.onWatchEvent("change", "a");
 						testHelper.tick(500, () => {
 							// eslint-disable-next-line jsdoc/reject-any-type
@@ -521,7 +536,7 @@ describe("DirectoryWatcher", () => {
 								.map((call) => String(call[0]))
 								.filter((msg) => msg.includes("Watchpack Error (stats)"));
 							errorSpy.mockRestore();
-							expect(printed).toEqual([]);
+							assert.deepStrictEqual(printed, []);
 							done();
 						});
 					});
@@ -576,7 +591,7 @@ describe("DirectoryWatcher", () => {
 						// eslint-disable-next-line jsdoc/reject-any-type
 						/** @type {any} */ (fs).lstat = originalLstat;
 						a.close();
-						expect(removed).toBe(false);
+						assert.strictEqual(removed, false);
 						done();
 					});
 				});
@@ -612,25 +627,23 @@ describe("DirectoryWatcher", () => {
 						/** @type {Set<NodeJS.Timeout>} */
 						const unrefed = new Set();
 						const originalSetTimeout = global.setTimeout;
-						const spy = jest
-							.spyOn(global, "setTimeout")
-							.mockImplementation(
-								(
-									/** @type {() => void} */ callback,
-									/** @type {number=} */ delay,
-								) => {
-									const timer = originalSetTimeout(callback, delay);
-									if (delay === 100) {
-										timers.push(timer);
-										const unref = timer.unref.bind(timer);
-										timer.unref = () => {
-											unrefed.add(timer);
-											return unref();
-										};
-									}
-									return timer;
-								},
-							);
+						const spy = spyOn(global, "setTimeout").mockImplementation(
+							(
+								/** @type {() => void} */ callback,
+								/** @type {number=} */ delay,
+							) => {
+								const timer = originalSetTimeout(callback, delay);
+								if (delay === 100) {
+									timers.push(timer);
+									const unref = timer.unref.bind(timer);
+									timer.unref = () => {
+										unrefed.add(timer);
+										return unref();
+									};
+								}
+								return timer;
+							},
+						);
 
 						directoryWatcher.onWatchEvent("change", "a");
 						testHelper.tick(200, () => {
@@ -638,8 +651,9 @@ describe("DirectoryWatcher", () => {
 							// eslint-disable-next-line jsdoc/reject-any-type
 							/** @type {any} */ (fs).lstat = originalLstat;
 							a.close();
-							expect(timers.length).toBeGreaterThan(0);
-							expect(timers.map((timer) => !unrefed.has(timer))).toEqual(
+							assert.ok(timers.length > 0);
+							assert.deepStrictEqual(
+								timers.map((timer) => !unrefed.has(timer)),
 								timers.map(() => persistent),
 							);
 							done();
@@ -681,9 +695,9 @@ describe("DirectoryWatcher", () => {
 					/** @type {any} */ (fs).lstatSync = originalLstatSync;
 					const times = directoryWatcher.getTimes();
 					a.close();
-					expect(busy).toBeGreaterThan(0);
-					expect(missing).toBe(false);
-					expect(times[path.join(fixtures, "a")]).toBeGreaterThan(0);
+					assert.ok(busy > 0);
+					assert.strictEqual(missing, false);
+					assert.ok(times[path.join(fixtures, "a")] > 0);
 					done();
 				});
 			});
@@ -704,7 +718,7 @@ describe("DirectoryWatcher", () => {
 				const times = directoryWatcher.getTimes();
 				last.close();
 				for (let i = 0; i < count; i++) {
-					expect(times[path.join(fixtures, `f${i}`)]).toBeGreaterThan(0);
+					assert.ok(times[path.join(fixtures, `f${i}`)] > 0);
 				}
 				done();
 			};
@@ -770,10 +784,10 @@ describe("DirectoryWatcher", () => {
 					/** @type {unknown} */
 					let error;
 					try {
-						expect(syncCalls).toBe(1);
-						expect(asyncCalls).toBe(count - 1);
+						assert.strictEqual(syncCalls, 1);
+						assert.strictEqual(asyncCalls, count - 1);
 						for (let i = 0; i < count; i++) {
-							expect(times[path.join(fixtures, `s${i}`)]).toBeGreaterThan(0);
+							assert.ok(times[path.join(fixtures, `s${i}`)] > 0);
 						}
 					} catch (err) {
 						error = err;
@@ -803,11 +817,11 @@ describe("DirectoryWatcher", () => {
 			second.close();
 			first.close();
 			third.on("change", (mtime) => {
-				expect(typeof mtime).toBe("number");
-				expect(directoryWatcher.closed).toBe(false);
+				assert.strictEqual(typeof mtime, "number");
+				assert.strictEqual(directoryWatcher.closed, false);
 				third.close();
 				// the last watcher releases the directory watcher
-				expect(directoryWatcher.closed).toBe(true);
+				assert.strictEqual(directoryWatcher.closed, true);
 				done();
 			});
 			testHelper.tick(() => {

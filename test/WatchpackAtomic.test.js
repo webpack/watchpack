@@ -1,9 +1,18 @@
 "use strict";
 
+const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
+const { isDeepStrictEqual } = require("util");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
@@ -18,7 +27,7 @@ try {
 	// no symlinks here
 }
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {number} ms milliseconds
@@ -136,14 +145,15 @@ describe("atomic", () => {
 		testHelper.file(path.join("dir", "a"));
 		const [changes, removals] = await done;
 
-		expect(seen.changes.map((args) => [args[0], args[3]])).toContainEqual([
-			file,
-			"change",
-		]);
-		expect(seen.changes.map((args) => args[3])).not.toContain("unlink");
-		expect(seen.changes.map((args) => args[3])).not.toContain("add");
-		expect([...changes]).toEqual([path.join(fixtures, "dir")]);
-		expect(removals.size).toBe(0);
+		assert.ok(
+			seen.changes
+				.map((args) => [args[0], args[3]])
+				.some((item) => isDeepStrictEqual(item, [file, "change"])),
+		);
+		assert.ok(!seen.changes.map((args) => args[3]).includes("unlink"));
+		assert.ok(!seen.changes.map((args) => args[3]).includes("add"));
+		assert.deepStrictEqual([...changes], [path.join(fixtures, "dir")]);
+		assert.strictEqual(removals.size, 0);
 		wp.close();
 	});
 
@@ -170,11 +180,12 @@ describe("atomic", () => {
 		const changed = seen.changes.find(
 			(args) => args[0] === file && args[3] === "change",
 		);
-		expect(
+		assert.strictEqual(
 			/** @type {import("fs").Stats} */ (
 				/** @type {unknown[]} */ (changed)[4]
 			).isFile(),
-		).toBe(true);
+			true,
+		);
 		wp.close();
 	});
 
@@ -201,11 +212,11 @@ describe("atomic", () => {
 			const report = () => {
 				reported++;
 			};
-			expect(holding(wp)._holdRemoval(dir, file, report)).toBe(true);
-			expect(holding(wp)._holdRemoval(dir, file, report)).toBe(true);
+			assert.strictEqual(holding(wp)._holdRemoval(dir, file, report), true);
+			assert.strictEqual(holding(wp)._holdRemoval(dir, file, report), true);
 			await waitFor(() => reported > 0);
 			await sleep(100);
-			expect(reported).toBe(1);
+			assert.strictEqual(reported, 1);
 			wp.close();
 		});
 
@@ -213,14 +224,14 @@ describe("atomic", () => {
 			const dir = path.join(fixtures, "dir");
 			const wp = await watchpack({ aggregateTimeout: 50, atomic: 3000 });
 			holding(wp)._holdRemoval(dir, path.join(dir, "a"), () => {});
-			expect(
+			assert.strictEqual(
 				holding(wp)._takeRemoval(dir, path.join(dir, "b")),
-			).toBeUndefined();
-			expect(
-				/** @type {Map<string, Map<string, unknown>>} */ (
-					holding(wp)._heldRemovals
-				).get(dir),
-			).toHaveProperty("size", 1);
+				undefined,
+			);
+			const held = /** @type {Map<string, Map<string, unknown>>} */ (
+				holding(wp)._heldRemovals
+			).get(dir);
+			assert.strictEqual(held && held.size, 1);
 			wp.close();
 		});
 
@@ -233,11 +244,12 @@ describe("atomic", () => {
 			await isReady;
 			holding(wp)._holdRemoval(dir, path.join(dir, "a"), () => {});
 			wp.watch({ directories: [dir] });
-			expect(
+			assert.strictEqual(
 				/** @type {Map<string, Map<string, unknown>>} */ (
 					holding(wp)._heldRemovals
 				).has(dir),
-			).toBe(true);
+				true,
+			);
 			wp.close();
 		});
 	});
@@ -257,12 +269,13 @@ describe("atomic", () => {
 		testHelper.file("a");
 		const [changes, removals] = await done;
 
-		expect(seen.removes).toEqual([]);
-		expect(seen.changes.map((args) => [args[0], args[3]])).toEqual([
-			[file, "change"],
-		]);
-		expect([...changes]).toEqual([file]);
-		expect(removals.size).toBe(0);
+		assert.deepStrictEqual(seen.removes, []);
+		assert.deepStrictEqual(
+			seen.changes.map((args) => [args[0], args[3]]),
+			[[file, "change"]],
+		);
+		assert.deepStrictEqual([...changes], [file]);
+		assert.strictEqual(removals.size, 0);
 		wp.close();
 	});
 
@@ -279,9 +292,12 @@ describe("atomic", () => {
 		testHelper.remove("a");
 		const [changes, removals] = await done;
 
-		expect(seen.removes.map((args) => args[0])).toEqual([file]);
-		expect(changes.size).toBe(0);
-		expect([...removals]).toEqual([file]);
+		assert.deepStrictEqual(
+			seen.removes.map((args) => args[0]),
+			[file],
+		);
+		assert.strictEqual(changes.size, 0);
+		assert.deepStrictEqual([...removals], [file]);
 		wp.close();
 	});
 
@@ -296,13 +312,13 @@ describe("atomic", () => {
 
 		testHelper.remove("a");
 		await removalHeld(wp);
-		expect(seen.removes).toEqual([]);
+		assert.deepStrictEqual(seen.removes, []);
 		wp.pause();
 
-		expect(seen.removes).toEqual([]);
+		assert.deepStrictEqual(seen.removes, []);
 		const { changes, removals } = wp.getAggregated();
-		expect(changes.size).toBe(0);
-		expect([...removals]).toEqual([file]);
+		assert.strictEqual(changes.size, 0);
+		assert.deepStrictEqual([...removals], [file]);
 		wp.close();
 	});
 
@@ -326,12 +342,13 @@ describe("atomic", () => {
 		}
 		wp.pause();
 
-		expect(
+		assert.strictEqual(
 			/** @type {{ _heldRemovals: Map<string, unknown> }} */ (
 				/** @type {unknown} */ (wp)
 			)._heldRemovals.size,
-		).toBe(0);
-		expect([...wp.getAggregated().changes]).toEqual([dir]);
+			0,
+		);
+		assert.deepStrictEqual([...wp.getAggregated().changes], [dir]);
 		wp.close();
 	});
 
@@ -353,8 +370,8 @@ describe("atomic", () => {
 		await sleep(800);
 
 		const [changes, removals] = seen[seen.length - 1];
-		expect(changes.has(dir)).toBe(false);
-		expect(removals.has(dir)).toBe(true);
+		assert.strictEqual(changes.has(dir), false);
+		assert.strictEqual(removals.has(dir), true);
 		wp.close();
 	});
 
@@ -373,7 +390,10 @@ describe("atomic", () => {
 		await waitFor(() => seen.changes.some((args) => args[3] === "add-dir"));
 		await sleep(800);
 
-		expect(seen.changes.map((args) => args[3])).toEqual(["unlink", "add-dir"]);
+		assert.deepStrictEqual(
+			seen.changes.map((args) => args[3]),
+			["unlink", "add-dir"],
+		);
 		wp.close();
 	});
 
@@ -392,8 +412,14 @@ describe("atomic", () => {
 		// well before the held removal would be reported on its own
 		await waitFor(() => seen.changes.length > 0, 2000);
 
-		expect(seen.removes.map((args) => args[0])).toEqual([file]);
-		expect(seen.changes.map((args) => args[3])).toEqual(["add"]);
+		assert.deepStrictEqual(
+			seen.removes.map((args) => args[0]),
+			[file],
+		);
+		assert.deepStrictEqual(
+			seen.changes.map((args) => args[3]),
+			["add"],
+		);
 		wp.close();
 	});
 
@@ -417,8 +443,14 @@ describe("atomic", () => {
 		watcher.emit("change", Date.now(), "rename", false, "add", true);
 		await waitFor(() => seen.changes.length > 0, 2000);
 
-		expect(seen.removes.map((args) => args[0])).toEqual([file]);
-		expect(seen.changes.map((args) => args[3])).toEqual(["add"]);
+		assert.deepStrictEqual(
+			seen.removes.map((args) => args[0]),
+			[file],
+		);
+		assert.deepStrictEqual(
+			seen.changes.map((args) => args[3]),
+			["add"],
+		);
 		wp.close();
 	});
 
@@ -435,7 +467,10 @@ describe("atomic", () => {
 		// well before the removal of a file would be reported
 		await waitFor(() => seen.removes.length > 0, 2000);
 
-		expect(seen.removes.map((args) => args[0])).toEqual([dir]);
+		assert.deepStrictEqual(
+			seen.removes.map((args) => args[0]),
+			[dir],
+		);
 		wp.close();
 	});
 
@@ -455,8 +490,8 @@ describe("atomic", () => {
 		await isReady;
 		await sleep(800);
 
-		expect(seen.removes).toEqual([]);
-		expect(wp.getAggregated().removals.size).toBe(0);
+		assert.deepStrictEqual(seen.removes, []);
+		assert.strictEqual(wp.getAggregated().removals.size, 0);
 		wp.close();
 	});
 
@@ -493,9 +528,10 @@ describe("atomic", () => {
 			// past the delay the removal would have been reported at
 			await sleep(1500);
 
-			expect(seen.removes).toEqual([]);
+			assert.deepStrictEqual(seen.removes, []);
 			// macOS can report the rename more than once
-			expect(new Set(seen.changes.map((args) => args[0]))).toEqual(
+			assert.deepStrictEqual(
+				new Set(seen.changes.map((args) => args[0])),
 				new Set([link]),
 			);
 			wp.close();
@@ -524,7 +560,7 @@ describe("atomic", () => {
 			// well before the held removal would be reported on its own
 			await waitFor(() => order.includes("change"), 2000);
 
-			expect(order).toEqual(["remove", "change"]);
+			assert.deepStrictEqual(order, ["remove", "change"]);
 			wp.close();
 		});
 	}

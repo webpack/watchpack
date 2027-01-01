@@ -1,5 +1,7 @@
 "use strict";
 
+const assert = require("assert");
+
 // macOS restarts its shared event stream whenever a directory watcher starts
 // or stops and loses events it had not delivered yet. Enable the rescan that
 // recovers them on every platform, and lose the event on purpose.
@@ -41,11 +43,19 @@ fs.watch = (...args) => {
 
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(10000);
+setDefaultTimeout(10000);
 
 describe("Rescan after the event source restarts", () => {
 	beforeEach((done) => {
@@ -76,7 +86,7 @@ describe("Rescan after the event source restarts", () => {
 		let finished = false;
 		w.on("remove", (item) => {
 			finished = true;
-			expect(item).toBe(file);
+			assert.strictEqual(item, file);
 			done();
 		});
 		w.watch({ files: [file] });

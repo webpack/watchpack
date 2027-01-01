@@ -1,13 +1,21 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
 const Watchpack = require("../lib/index");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+} = require("./helpers/runner");
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 describe("Watchpack", () => {
 	beforeEach((done) => {
@@ -34,8 +42,8 @@ describe("Watchpack", () => {
 		testHelper.tick(500, () => {
 			testHelper.file("a");
 			testHelper.tick(1000, () => {
-				expect(changes).toBe(1);
-				expect(aggregated).toBe(0);
+				assert.strictEqual(changes, 1);
+				assert.strictEqual(aggregated, 0);
 				done();
 			});
 		});
@@ -50,8 +58,8 @@ describe("Watchpack", () => {
 			w.watcherManager.directoryWatchers.get(fixtures)
 		);
 		w.watch([path.join(fixtures, "b")], [], Date.now());
-		expect(w.watcherManager.directoryWatchers.get(fixtures)).toBe(dw);
-		expect(dw.closed).toBe(false);
+		assert.strictEqual(w.watcherManager.directoryWatchers.get(fixtures), dw);
+		assert.strictEqual(dw.closed, false);
 		w.close();
 		done();
 	});
@@ -67,8 +75,8 @@ describe("Watchpack", () => {
 			w.watch({ files: [path.join(fixtures, "b")], startTime: 1 });
 			w.watch({ files: [path.join(fixtures, "c")], startTime: 1 });
 			testHelper.tick(500, () => {
-				expect(removed).not.toContain(path.join(fixtures, "b"));
-				expect(removed).toContain(path.join(fixtures, "c"));
+				assert.ok(!removed.includes(path.join(fixtures, "b")));
+				assert.ok(removed.includes(path.join(fixtures, "c")));
 				w.close();
 				done();
 			});

@@ -1,15 +1,25 @@
 "use strict";
 
+const assert = require("assert");
 const path = require("path");
+const { isDeepStrictEqual } = require("util");
 const Watchpack = require("../lib");
 const TestHelper = require("./helpers/TestHelper");
+const {
+	afterEach,
+	beforeEach,
+	describe,
+	it,
+	setDefaultTimeout,
+	spyOn,
+} = require("./helpers/runner");
 
 /** @typedef {import("../lib/DirectoryWatcher")} DirectoryWatcher */
 
 const fixtures = path.join(__dirname, "fixtures");
 const testHelper = new TestHelper(fixtures);
 
-jest.setTimeout(20000);
+setDefaultTimeout(20000);
 
 /**
  * @param {InstanceType<typeof Watchpack>} wp watchpack
@@ -31,11 +41,11 @@ const directoryWatcherOf = (wp, directory) =>
 	);
 
 describe("Watchpack error event", () => {
-	/** @type {jest.SpyInstance} */
+	/** @type {import("./helpers/runner").Mock} */
 	let errorSpy;
 
 	beforeEach((done) => {
-		errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+		errorSpy = spyOn(console, "error").mockImplementation(() => {});
 		testHelper.before(done);
 	});
 
@@ -52,8 +62,12 @@ describe("Watchpack error event", () => {
 		wp.watch([dir]);
 		await isReady;
 		directoryWatcherOf(wp, dir).onStatsError(new Error("stats failed"));
-		expect(errorSpy).toHaveBeenCalledWith(
-			"Watchpack Error (stats): Error: stats failed",
+		assert.ok(
+			errorSpy.mock.calls.some((args) =>
+				isDeepStrictEqual(args, [
+					"Watchpack Error (stats): Error: stats failed",
+				]),
+			),
 		);
 		wp.close();
 	});
@@ -77,8 +91,8 @@ describe("Watchpack error event", () => {
 		dirWatcher.logScanError(scanError);
 		const fixturesError = new Error("fixtures failed");
 		directoryWatcherOf(wp, fixtures).onStatsError(fixturesError);
-		expect(errors).toEqual([statsError, scanError, fixturesError]);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.deepStrictEqual(errors, [statsError, scanError, fixturesError]);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		wp.close();
 	});
 
@@ -94,8 +108,8 @@ describe("Watchpack error event", () => {
 		await isReady;
 		const err = new Error("nested failed");
 		directoryWatcherOf(wp, path.join(fixtures, "dir", "sub")).onStatsError(err);
-		expect(errors).toEqual([err]);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.deepStrictEqual(errors, [err]);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		wp.close();
 	});
 
@@ -114,17 +128,21 @@ describe("Watchpack error event", () => {
 		silent.watch([dir]);
 		await bothReady;
 		const dirWatcher = directoryWatcherOf(listening, dir);
-		expect(directoryWatcherOf(silent, dir)).toBe(dirWatcher);
+		assert.strictEqual(directoryWatcherOf(silent, dir), dirWatcher);
 		const err = new Error("shared failed");
 		dirWatcher.onStatsError(err);
-		expect(errors).toEqual([err]);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.deepStrictEqual(errors, [err]);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 
 		listening.close();
 		dirWatcher.onStatsError(err);
-		expect(errors).toEqual([err]);
-		expect(errorSpy).toHaveBeenCalledWith(
-			"Watchpack Error (stats): Error: shared failed",
+		assert.deepStrictEqual(errors, [err]);
+		assert.ok(
+			errorSpy.mock.calls.some((args) =>
+				isDeepStrictEqual(args, [
+					"Watchpack Error (stats): Error: shared failed",
+				]),
+			),
 		);
 		silent.close();
 	});
@@ -141,8 +159,8 @@ describe("Watchpack error event", () => {
 		await isReady;
 		const err = Object.assign(new Error("io failed"), { code: "EIO" });
 		directoryWatcherOf(wp, dir).onWatcherError(err);
-		expect(errors).toEqual([err]);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.deepStrictEqual(errors, [err]);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 		wp.close();
 	});
 
@@ -159,9 +177,9 @@ describe("Watchpack error event", () => {
 		dirWatcher.onWatcherError(
 			Object.assign(new Error("io failed"), { code: "EIO" }),
 		);
-		expect(dirWatcher.closed).toBe(true);
+		assert.strictEqual(dirWatcher.closed, true);
 		// no subscription in the parent directory is left behind
-		expect([...watcherManager.directoryWatchers.keys()]).toEqual([]);
+		assert.deepStrictEqual([...watcherManager.directoryWatchers.keys()], []);
 	});
 
 	it("does not poll again when the error listener closes the watcher", async () => {
@@ -174,8 +192,8 @@ describe("Watchpack error event", () => {
 		await isReady;
 		const dirWatcher = directoryWatcherOf(wp, dir);
 		dirWatcher.onScanError(new Error("scan failed"));
-		expect(dirWatcher.closed).toBe(true);
-		expect(dirWatcher.timeout).toBeUndefined();
+		assert.strictEqual(dirWatcher.closed, true);
+		assert.strictEqual(dirWatcher.timeout, undefined);
 	});
 
 	it("does not emit to an instance closed by another listener", async () => {
@@ -198,8 +216,8 @@ describe("Watchpack error event", () => {
 		await bothReady;
 		const err = new Error("shared failed");
 		directoryWatcherOf(first, dir).onStatsError(err);
-		expect(errors).toEqual([err]);
-		expect(errorSpy).not.toHaveBeenCalled();
+		assert.deepStrictEqual(errors, [err]);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
 	});
 
 	it("does not emit to an instance that a listener creates during delivery", async () => {
@@ -226,8 +244,8 @@ describe("Watchpack error event", () => {
 		await bothReady;
 		const err = new Error("shared failed");
 		directoryWatcherOf(first, dir).onStatsError(err);
-		expect(errors).toEqual([err, err]);
-		expect(created).toHaveLength(1);
+		assert.deepStrictEqual(errors, [err, err]);
+		assert.strictEqual(created.length, 1);
 		first.close();
 		other.close();
 		for (const wp of created) wp.close();
@@ -261,7 +279,7 @@ describe("Watchpack error event", () => {
 		parent.watch([dir]);
 		await parentReady;
 		directoryWatcherOf(child, sub).onStatsError(new Error("nested failed"));
-		expect(received).toEqual(["child", "parent"]);
+		assert.deepStrictEqual(received, ["child", "parent"]);
 		child.close();
 		parent.close();
 		for (const wp of created) wp.close();
