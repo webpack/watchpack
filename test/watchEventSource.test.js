@@ -179,6 +179,9 @@ describe("watchEventSource.createHandleChangeEvent", () => {
 	});
 
 	it("suppresses self-rename events on non-osx platforms and emits EPERM", () => {
+		// `os.platform()` reads `process.platform`, so read it before the override
+		const isDarwin = require("os").platform() === "darwin";
+
 		const origPlatform =
 			/** @type {PropertyDescriptor} */
 			(Object.getOwnPropertyDescriptor(process, "platform"));
@@ -205,7 +208,7 @@ describe("watchEventSource.createHandleChangeEvent", () => {
 			);
 			handle("rename", path.resolve("/tmp/some-dir"));
 			// On linux the handler should have emitted an EPERM error and skipped
-			if (require("os").platform() !== "darwin") {
+			if (!isDarwin) {
 				assert.strictEqual(errorSeen && errorSeen.code, "EPERM");
 				assert.deepStrictEqual(received, []);
 			} else {
