@@ -238,6 +238,39 @@ describe("getLazyTimeInfoEntries", () => {
 		});
 	});
 
+	it("should keep the entries of two Watchpacks that read one directory", (done) => {
+		testHelper.file("a");
+		testHelper.tick(400, () => {
+			const first = new Watchpack({ aggregateTimeout: 50 });
+			const second = new Watchpack({ aggregateTimeout: 50 });
+			const file = path.join(fixtures, "a");
+			first.watch([file], []);
+			second.watch([file], []);
+			testHelper.tick(400, () => {
+				const firstMap = first.getLazyTimeInfoEntries().fileTimeInfoEntries;
+				const secondMap = second.getLazyTimeInfoEntries().fileTimeInfoEntries;
+				const before = collect(first).fileTimeInfoEntries.get(file);
+				first.once("aggregated", () => {
+					try {
+						expect(firstMap.get(file)).toEqual(before);
+						expect(secondMap.get(file)).toEqual(before);
+						expect(collect(first).fileTimeInfoEntries.get(file)).not.toEqual(
+							before,
+						);
+						first.close();
+						second.close();
+						done();
+					} catch (err) {
+						first.close();
+						second.close();
+						done(err);
+					}
+				});
+				testHelper.file("a");
+			});
+		});
+	});
+
 	it("should give the same maps after a change another Watchpack reads", (done) => {
 		testHelper.dir("dir");
 		testHelper.dir("other");
