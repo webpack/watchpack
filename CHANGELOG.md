@@ -1,5 +1,19 @@
 # watchpack
 
+## 2.9.0
+
+### Minor Changes
+
+- Add `getTimeInfoEntries({ lazy: true })`, which gives the entries of `collectTimeInfoEntries` as maps that read a file entry only when it is asked for, until a change, a directory read, `size` or iteration copies them all. (by [@alexander-akait](https://github.com/alexander-akait) in [#433](https://github.com/webpack/watchpack/pull/433))
+
+### Patch Changes
+
+- Stop reporting files and directories created shortly before `startTime` when their mtime falls on a whole second, and removals from before `startTime` when a later poll finished at it. (by [@alexander-akait](https://github.com/alexander-akait) in [#430](https://github.com/webpack/watchpack/pull/430))
+
+- Keep global and sticky ignored regular expressions independent of lastIndex. (by [@alexander-akait](https://github.com/alexander-akait) in [#427](https://github.com/webpack/watchpack/pull/427))
+
+- Watch files, missing paths and directories created later when their path is given with forward slashes on Windows. (by [@alexander-akait](https://github.com/alexander-akait) in [#428](https://github.com/webpack/watchpack/pull/428))
+
 ## 2.8.1
 
 ### Patch Changes
