@@ -600,7 +600,8 @@ declare class Watchpack extends EventEmitter<EventArguments<WatchpackEvents>> {
 	 */
 	_getAllDirectoryWatchers(): DirectoryWatcher[];
 	/**
-	 * Ends the lazy maps of `getTimeInfoEntries`: a change no longer fills them.
+	 * Fills the lazy maps of `getTimeInfoEntries` and ends them, so they keep the entries
+	 * of their time once the watchers they read from change or close.
 	 */
 	_releaseTimeInfoSnapshot(): void;
 	/**

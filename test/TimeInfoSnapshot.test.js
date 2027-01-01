@@ -305,6 +305,46 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 	});
 
 	it.each([false, 100])(
+		"should keep old entries after watch() and a change (poll: %s)",
+		async (poll) => {
+			testHelper.dir("dir");
+			const name = path.join("dir", "a");
+			testHelper.file(name);
+			testHelper.mtime(name, Date.now() - 5000);
+			const file = path.join(fixtures, name);
+			const w = new Watchpack({ poll, aggregateTimeout: 50 });
+			const options = {
+				files: [file],
+				directories: [path.join(fixtures, "dir")],
+				startTime: Date.now(),
+			};
+			try {
+				w.watch(options);
+				await new Promise((resolve) => {
+					w.once("ready", () => resolve(undefined));
+				});
+				const before = collect(w).fileTimeInfoEntries.get(file);
+				const { fileTimeInfoEntries } = w.getTimeInfoEntries({ lazy: true });
+				w.watch(options);
+				const changed = new Promise((resolve) => {
+					w.on("aggregated", (changes) => {
+						if (changes.has(file)) resolve(undefined);
+					});
+				});
+				testHelper.file(name);
+				await changed;
+				assert.deepStrictEqual(fileTimeInfoEntries.get(file), before);
+				assert.notDeepStrictEqual(
+					w.getTimeInfoEntries({ lazy: true }).fileTimeInfoEntries.get(file),
+					before,
+				);
+			} finally {
+				w.close();
+			}
+		},
+	);
+
+	it.each([false, 100])(
 		"should release a snapshot of overlapping file and directory watches (poll: %s)",
 		async (poll) => {
 			testHelper.dir("dir");
