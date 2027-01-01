@@ -30,7 +30,7 @@ describe("Symlink target transitions", () => {
 	/**
 	 * Creates file and directory subscribers to a followed link. Observations
 	 * are driven explicitly so scan ordering does not depend on OS events.
-	 * @returns {Promise<{ dw: import("../lib/DirectoryWatcher"), targetWatcher: import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").FileWatcherEvents>, link: string, target: string, fileChange: jest.Mock, fileRemove: jest.Mock, directoryChange: jest.Mock, close: () => void }>} subscribed watchers and their events
+	 * @returns {Promise<{ dw: import("../lib/DirectoryWatcher"), targetWatcher: import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").FileWatcherEvents>, link: string, target: string, fileChange: jest.Mock, fileRemove: jest.Mock, directoryChange: jest.Mock, close: () => void }>} subscribed watchers and their events
 	 */
 	const followedFile = async () => {
 		testHelper.dir("ctx");

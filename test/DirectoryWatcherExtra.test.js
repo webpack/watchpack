@@ -445,7 +445,7 @@ describe("DirectoryWatcher extra coverage", () => {
 		let closed = false;
 		dw.directories.set(
 			path.join(fixtures, "d1"),
-			/** @type {import("../lib/DirectoryWatcher").Watcher<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
+			/** @type {import("../lib/DirectoryWatcher").WatcherInstance<import("../lib/DirectoryWatcher").DirectoryWatcherEvents>} */ (
 				/** @type {unknown} */ ({
 					close() {
 						closed = true;

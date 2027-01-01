@@ -1,41 +1,9 @@
-declare namespace _exports {
-	export {
-		WatcherManager,
-		DirectoryWatcher,
-		DirectoryWatcherEvents,
-		FileWatcherEvents,
-		ChangeKind,
-		FileChangeKind,
-		EventMap,
-		Watcher,
-		IgnoredFunction,
-		Ignored,
-		WatcherOptions,
-		AwaitWriteFinishOptions,
-		WatchOptions,
-		NormalizedWatchOptions,
-		EventType,
-		Entry,
-		OnlySafeTimeEntry,
-		ExistenceOnlyTimeEntry,
-		TimeInfoEntries,
-		LazyTimeInfoEntries,
-		Changes,
-		Removals,
-		Aggregated,
-		WatchMethodOptions,
-		Times,
-		WatchPathsOptions,
-		Stats,
-		HeldRemoval,
-		PendingWrite,
-		WatchpackEvents,
-		WatchpackExports,
-	};
-}
+/** @typedef {typeof Watchpack & { util: { readonly globToRegExp: typeof globToRegExp } }} WatchpackExports */
 declare const _exports: WatchpackExports;
 export = _exports;
-type WatcherManager = import("./getWatcherManager").WatcherManager;
+import { EventEmitter } from "events";
+import globToRegExp = require("./util/globToRegExp");
+type WatcherManager = import("./getWatcherManager").WatcherManagerInstance;
 type DirectoryWatcher = import("./DirectoryWatcher");
 type DirectoryWatcherEvents =
 	import("./DirectoryWatcher").DirectoryWatcherEvents;
@@ -43,7 +11,11 @@ type FileWatcherEvents = import("./DirectoryWatcher").FileWatcherEvents;
 type ChangeKind = import("./DirectoryWatcher").ChangeKind;
 type FileChangeKind = import("./DirectoryWatcher").FileChangeKind;
 type EventMap = Record<string, (...args: any[]) => any>;
-type Watcher<T extends EventMap> = import("./DirectoryWatcher").Watcher<T>;
+type EventArguments<T extends EventMap> = {
+	[K in keyof T]: Parameters<T[K]>;
+};
+type Watcher<T extends EventMap> =
+	import("./DirectoryWatcher").WatcherInstance<T>;
 type IgnoredFunction = (item: string) => boolean;
 type Ignored =
 	(string | RegExp | IgnoredFunction)[] | RegExp | string | IgnoredFunction;
@@ -161,6 +133,68 @@ type PendingWrite = {
 	writes: number;
 	timer: NodeJS.Timeout | undefined;
 };
+declare class WatchpackFileWatcher {
+	watchpack: Watchpack;
+	/** @type {string | string[]} */
+	paths: string | string[];
+	watcher: Watcher<import("./DirectoryWatcher").FileWatcherEvents>;
+	/**
+	 * @param {Watchpack} watchpack watchpack
+	 * @param {Watcher<FileWatcherEvents>} watcher watcher
+	 * @param {string | string[]} files files
+	 */
+	constructor(
+		watchpack: Watchpack,
+		watcher: Watcher<FileWatcherEvents>,
+		files: string | string[],
+	);
+	/**
+	 * @returns {string[]} the paths the watcher reports, symlinks to the file included
+	 */
+	get files(): string[];
+	/**
+	 * @param {string | string[]} files the paths the watcher reports
+	 */
+	set files(files: string | string[]);
+	/**
+	 * @param {string | string[]} files files
+	 */
+	update(files: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
+	close(): void;
+}
+declare class WatchpackDirectoryWatcher {
+	watchpack: Watchpack;
+	/** @type {string[]} */
+	directories: string[];
+	watcher: Watcher<import("./DirectoryWatcher").DirectoryWatcherEvents>;
+	/**
+	 * @param {Watchpack} watchpack watchpack
+	 * @param {Watcher<DirectoryWatcherEvents>} watcher watcher
+	 * @param {string | string[]} directories directories
+	 */
+	constructor(
+		watchpack: Watchpack,
+		watcher: Watcher<DirectoryWatcherEvents>,
+		directories: string | string[],
+	);
+	/**
+	 * @param {string | string[]} directories directories
+	 */
+	update(directories: string | string[]): void;
+	/**
+	 * @param {unknown} err error
+	 * @param {Set<unknown>} seen owners already reached
+	 * @returns {boolean} true when a listener took the error
+	 */
+	onError(err: unknown, seen: Set<unknown>): boolean;
+	close(): void;
+}
 type WatchpackEvents = {
 	/**
 	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
@@ -189,11 +223,6 @@ type WatchpackEvents = {
 	 */
 	error: (err: unknown) => void;
 };
-type WatchpackExports = typeof Watchpack & {
-	util: {
-		readonly globToRegExp: typeof globToRegExp;
-	};
-};
 /**
  * @typedef {object} WatchpackEvents
  * @property {(file: string, mtime: number, type: EventType, kind: ChangeKind, stats?: Stats) => void} change change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
@@ -203,40 +232,9 @@ type WatchpackExports = typeof Watchpack & {
  * @property {(err: unknown) => void} error error event, for watcher and scan errors, which are logged when no listener is attached
  */
 /**
- * @extends {EventEmitter<{ [K in keyof WatchpackEvents]: Parameters<WatchpackEvents[K]> }>}
+ * @extends {EventEmitter<EventArguments<WatchpackEvents>>}
  */
-declare class Watchpack extends EventEmitter<{
-	/**
-	 * change event, `kind` tells what happened, `stats` are passed with `alwaysStat`
-	 */
-	change: [
-		file: string,
-		mtime: number,
-		type: EventType,
-		kind: import("./DirectoryWatcher").ChangeKind,
-		stats?: fs.Stats | undefined,
-	];
-	/**
-	 * remove event
-	 */
-	remove: [file: string, type: EventType];
-	/**
-	 * aggregated event
-	 */
-	aggregated: [changes: Changes, removals: Removals];
-	/**
-	 * ready event, once the initial scans of a `watch()` call are done
-	 */
-	ready: [];
-	/**
-	 * error event, for watcher and scan errors, which are logged when no listener is attached
-	 */
-	error: [err: unknown];
-}> {
-	/**
-	 * @param {WatchOptions=} options options
-	 */
-	constructor(options?: WatchOptions | undefined);
+declare class Watchpack extends EventEmitter<EventArguments<WatchpackEvents>> {
 	/** @type {WatchOptions} */
 	options: WatchOptions;
 	aggregateTimeout: number;
@@ -257,11 +255,10 @@ declare class Watchpack extends EventEmitter<{
 	aggregatedChanges: Changes;
 	/** @type {Removals} */
 	aggregatedRemovals: Removals;
-	/** @type {TimeInfoSnapshot | undefined} */
-	_timeInfoSnapshot: TimeInfoSnapshot | undefined;
+	/** @type {import("./TimeInfoSnapshot").TimeInfoSnapshot | undefined} */
+	_timeInfoSnapshot: import("./TimeInfoSnapshot").TimeInfoSnapshot | undefined;
 	/** @type {undefined | NodeJS.Timeout} */
 	aggregateTimer: undefined | NodeJS.Timeout;
-	_onTimeout(): void;
 	_atomicDelay: number;
 	/** @type {Map<string, Map<string, HeldRemoval>> | undefined} held removals by watched item and file */
 	_heldRemovals: Map<string, Map<string, HeldRemoval>> | undefined;
@@ -295,9 +292,31 @@ declare class Watchpack extends EventEmitter<{
 	_readyWaiting: boolean;
 	_readyEmitted: number;
 	/**
+	 * @param {WatchOptions=} options options
+	 */
+	constructor(options?: WatchOptions | undefined);
+	/**
 	 * @overload
 	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
 	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
+	 * @param {Iterable<string>} arg1 files
+	 * @param {Iterable<string>} arg2 directories
+	 * @param {number=} arg3 startTime
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 watch options
+	 * @returns {void}
+	 */
+	/**
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, files or watch options
+	 * @param {Iterable<string> | WatchPathsOptions=} arg2 directories or options
+	 * @param {number=} arg3 startTime
 	 * @returns {void}
 	 */
 	watch(
@@ -306,8 +325,25 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
 	 * @param {Iterable<string>} arg1 files
 	 * @param {Iterable<string>} arg2 directories
+	 * @param {number=} arg3 startTime
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 watch options
+	 * @returns {void}
+	 */
+	/**
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, files or watch options
+	 * @param {Iterable<string> | WatchPathsOptions=} arg2 directories or options
 	 * @param {number=} arg3 startTime
 	 * @returns {void}
 	 */
@@ -318,7 +354,26 @@ declare class Watchpack extends EventEmitter<{
 	): void;
 	/**
 	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
+	 * @param {Iterable<string>} arg1 files
+	 * @param {Iterable<string>} arg2 directories
+	 * @param {number=} arg3 startTime
+	 * @returns {void}
+	 */
+	/**
+	 * @overload
 	 * @param {WatchMethodOptions} arg1 watch options
+	 * @returns {void}
+	 */
+	/**
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, files or watch options
+	 * @param {Iterable<string> | WatchPathsOptions=} arg2 directories or options
+	 * @param {number=} arg3 startTime
 	 * @returns {void}
 	 */
 	watch(arg1: WatchMethodOptions): void;
@@ -328,14 +383,41 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {WatchPathsOptions=} arg2 options
 	 * @returns {this}
 	 */
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to watch too
+	 * @returns {this}
+	 */
+	/**
+	 * Watches more paths, and keeps watching the others. A path watched
+	 * already stays as it is. Changes are reported since the start time of
+	 * the last `watch()` call, unless another one is given.
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, or files, directories and missing paths
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {this} this
+	 */
 	add(
 		arg1: string | Iterable<string>,
 		arg2?: WatchPathsOptions | undefined,
 	): this;
 	/**
 	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths, each watched as the file, directory or missing path it is
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {this}
+	 */
+	/**
+	 * @overload
 	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to watch too
 	 * @returns {this}
+	 */
+	/**
+	 * Watches more paths, and keeps watching the others. A path watched
+	 * already stays as it is. Changes are reported since the start time of
+	 * the last `watch()` call, unless another one is given.
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, or files, directories and missing paths
+	 * @param {WatchPathsOptions=} arg2 options
+	 * @returns {this} this
 	 */
 	add(arg1: WatchMethodOptions): this;
 	/**
@@ -366,11 +448,33 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {string | Iterable<string>} arg1 paths to stop watching
 	 * @returns {this}
 	 */
-	remove(arg1: string | Iterable<string>): this;
 	/**
 	 * @overload
 	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to stop watching
 	 * @returns {this}
+	 */
+	/**
+	 * Stops watching some paths, whatever they were watched as, and keeps
+	 * watching the others. A path that is not watched is left alone.
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, or files, directories and missing paths
+	 * @returns {this} this
+	 */
+	remove(arg1: string | Iterable<string>): this;
+	/**
+	 * @overload
+	 * @param {string | Iterable<string>} arg1 paths to stop watching
+	 * @returns {this}
+	 */
+	/**
+	 * @overload
+	 * @param {WatchMethodOptions} arg1 files, directories and missing paths to stop watching
+	 * @returns {this}
+	 */
+	/**
+	 * Stops watching some paths, whatever they were watched as, and keeps
+	 * watching the others. A path that is not watched is left alone.
+	 * @param {string | Iterable<string> | WatchMethodOptions} arg1 paths, or files, directories and missing paths
+	 * @returns {this} this
 	 */
 	remove(arg1: WatchMethodOptions): this;
 	/**
@@ -446,6 +550,18 @@ declare class Watchpack extends EventEmitter<{
 	 * @param {{ lazy?: false }=} options options
 	 * @returns {TimeInfoEntries} time info entries of files and directories
 	 */
+	/**
+	 * Gives what `collectTimeInfoEntries` collects, but reads an entry only when
+	 * it is asked for. The maps are valid until the next `watch` or `close`; a
+	 * call without a change since the last one gives the same maps.
+	 * @overload
+	 * @param {{ lazy: true }} options read an entry only when it is asked for
+	 * @returns {LazyTimeInfoEntries} file and directory time info entries
+	 */
+	/**
+	 * @param {{ lazy?: boolean }=} options options
+	 * @returns {TimeInfoEntries | LazyTimeInfoEntries} time info entries
+	 */
 	getTimeInfoEntries(
 		options?:
 			| {
@@ -454,12 +570,21 @@ declare class Watchpack extends EventEmitter<{
 			| undefined,
 	): TimeInfoEntries;
 	/**
+	 * @overload
+	 * @param {{ lazy?: false }=} options options
+	 * @returns {TimeInfoEntries} time info entries of files and directories
+	 */
+	/**
 	 * Gives what `collectTimeInfoEntries` collects, but reads an entry only when
 	 * it is asked for. The maps are valid until the next `watch` or `close`; a
 	 * call without a change since the last one gives the same maps.
 	 * @overload
 	 * @param {{ lazy: true }} options read an entry only when it is asked for
 	 * @returns {LazyTimeInfoEntries} file and directory time info entries
+	 */
+	/**
+	 * @param {{ lazy?: boolean }=} options options
+	 * @returns {TimeInfoEntries | LazyTimeInfoEntries} time info entries
 	 */
 	getTimeInfoEntries(options: { lazy: true }): LazyTimeInfoEntries;
 	/**
@@ -630,79 +755,51 @@ declare class Watchpack extends EventEmitter<{
 	 */
 	_flushPendingWrites(): void;
 	_scheduleAggregated(): void;
+	_onTimeout(): void;
 	/**
 	 * @param {string} file absolute path
 	 * @returns {string} the path to report: relative to `cwd` when it is set
 	 */
 	_relative(file: string): string;
 }
-import globToRegExp = require("./util/globToRegExp");
-import fs = require("graceful-fs");
-import { EventEmitter } from "node:events";
-declare class WatchpackFileWatcher {
-	/**
-	 * @param {Watchpack} watchpack watchpack
-	 * @param {Watcher<FileWatcherEvents>} watcher watcher
-	 * @param {string | string[]} files files
-	 */
-	constructor(
-		watchpack: Watchpack,
-		watcher: Watcher<FileWatcherEvents>,
-		files: string | string[],
-	);
-	watchpack: Watchpack;
-	/** @type {string | string[]} */
-	paths: string | string[];
-	watcher: import("./DirectoryWatcher").Watcher<
-		import("./DirectoryWatcher").FileWatcherEvents
-	>;
-	/**
-	 * @param {string | string[]} files the paths the watcher reports
-	 */
-	set files(files: string | string[]);
-	/**
-	 * @returns {string[]} the paths the watcher reports, symlinks to the file included
-	 */
-	get files(): string[];
-	/**
-	 * @param {string | string[]} files files
-	 */
-	update(files: string | string[]): void;
-	/**
-	 * @param {unknown} err error
-	 * @param {Set<unknown>} seen owners already reached
-	 * @returns {boolean} true when a listener took the error
-	 */
-	onError(err: unknown, seen: Set<unknown>): boolean;
-	close(): void;
+type WatchpackExports = typeof Watchpack & {
+	util: {
+		readonly globToRegExp: typeof globToRegExp;
+	};
+};
+declare namespace _exports {
+	export {
+		WatcherManager,
+		DirectoryWatcher,
+		DirectoryWatcherEvents,
+		FileWatcherEvents,
+		ChangeKind,
+		FileChangeKind,
+		EventMap,
+		EventArguments,
+		Watcher,
+		IgnoredFunction,
+		Ignored,
+		WatcherOptions,
+		AwaitWriteFinishOptions,
+		WatchOptions,
+		NormalizedWatchOptions,
+		EventType,
+		Entry,
+		OnlySafeTimeEntry,
+		ExistenceOnlyTimeEntry,
+		TimeInfoEntries,
+		LazyTimeInfoEntries,
+		Changes,
+		Removals,
+		Aggregated,
+		WatchMethodOptions,
+		Times,
+		WatchPathsOptions,
+		Stats,
+		HeldRemoval,
+		PendingWrite,
+		WatchpackEvents,
+		WatchpackExports,
+	};
 }
-declare class WatchpackDirectoryWatcher {
-	/**
-	 * @param {Watchpack} watchpack watchpack
-	 * @param {Watcher<DirectoryWatcherEvents>} watcher watcher
-	 * @param {string | string[]} directories directories
-	 */
-	constructor(
-		watchpack: Watchpack,
-		watcher: Watcher<DirectoryWatcherEvents>,
-		directories: string | string[],
-	);
-	watchpack: Watchpack;
-	/** @type {string[]} */
-	directories: string[];
-	watcher: import("./DirectoryWatcher").Watcher<
-		import("./DirectoryWatcher").DirectoryWatcherEvents
-	>;
-	/**
-	 * @param {string | string[]} directories directories
-	 */
-	update(directories: string | string[]): void;
-	/**
-	 * @param {unknown} err error
-	 * @param {Set<unknown>} seen owners already reached
-	 * @returns {boolean} true when a listener took the error
-	 */
-	onError(err: unknown, seen: Set<unknown>): boolean;
-	close(): void;
-}
-import { TimeInfoSnapshot } from "./TimeInfoSnapshot";
