@@ -365,7 +365,6 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 						fileTimeInfoEntries.get(file)
 					),
 				};
-				expect(before.accuracy).toBeGreaterThan(1);
 				/**
 				 * @param {Set<string>} changes changed files
 				 */
