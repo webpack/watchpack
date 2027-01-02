@@ -250,10 +250,20 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				// Bun's structuredClone copies these and fails on the snapshot
 				assert.deepStrictEqual(Object.keys(fileTimeInfoEntries), []);
 				assert.deepStrictEqual(Object.keys(contextTimeInfoEntries), []);
-				// reading size fills the map, which structuredClone does not
-				const { size } = fileTimeInfoEntries;
+				// reading size fills the maps, which structuredClone does not
+				const fileSize = fileTimeInfoEntries.size;
+				const contextSize = contextTimeInfoEntries.size;
+				assert.ok(fileSize > 0);
+				assert.ok(contextSize > 0);
 				if (typeof structuredClone === "function") {
-					assert.strictEqual(structuredClone(fileTimeInfoEntries).size, size);
+					assert.deepStrictEqual(
+						sorted(structuredClone(fileTimeInfoEntries)),
+						sorted(fileTimeInfoEntries),
+					);
+					assert.deepStrictEqual(
+						sorted(structuredClone(contextTimeInfoEntries)),
+						sorted(contextTimeInfoEntries),
+					);
 				}
 				w.close();
 				done();
