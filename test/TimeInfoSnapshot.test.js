@@ -239,6 +239,37 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 		});
 	});
 
+	it("should have no own enumerable keys, as a Map has none", (done) => {
+		testHelper.file("a");
+		testHelper.tick(400, () => {
+			const w = new Watchpack({ aggregateTimeout: 50 });
+			w.watch([path.join(fixtures, "a")], []);
+			testHelper.tick(400, () => {
+				const { fileTimeInfoEntries, contextTimeInfoEntries } =
+					w.getTimeInfoEntries({ lazy: true });
+				// Bun's structuredClone copies these and fails on the snapshot
+				assert.deepStrictEqual(Object.keys(fileTimeInfoEntries), []);
+				assert.deepStrictEqual(Object.keys(contextTimeInfoEntries), []);
+				// reading size fills the maps, which structuredClone does not
+				const fileSize = fileTimeInfoEntries.size;
+				const contextSize = contextTimeInfoEntries.size;
+				assert.ok(fileSize > 0);
+				assert.ok(contextSize > 0);
+				if (typeof structuredClone === "function") {
+					// the clone may come from another realm, as under jest
+					for (const map of [fileTimeInfoEntries, contextTimeInfoEntries]) {
+						assert.strictEqual(
+							JSON.stringify(sorted(structuredClone(map))),
+							JSON.stringify(sorted(map)),
+						);
+					}
+				}
+				w.close();
+				done();
+			});
+		});
+	});
+
 	it("should miss a key that is not a path, as a Map does", (done) => {
 		testHelper.file("a");
 		testHelper.tick(400, () => {
