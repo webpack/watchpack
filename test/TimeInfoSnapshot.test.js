@@ -256,14 +256,13 @@ describe("getTimeInfoEntries({ lazy: true })", () => {
 				assert.ok(fileSize > 0);
 				assert.ok(contextSize > 0);
 				if (typeof structuredClone === "function") {
-					assert.deepStrictEqual(
-						sorted(structuredClone(fileTimeInfoEntries)),
-						sorted(fileTimeInfoEntries),
-					);
-					assert.deepStrictEqual(
-						sorted(structuredClone(contextTimeInfoEntries)),
-						sorted(contextTimeInfoEntries),
-					);
+					// the clone may come from another realm, as under jest
+					for (const map of [fileTimeInfoEntries, contextTimeInfoEntries]) {
+						assert.strictEqual(
+							JSON.stringify(sorted(structuredClone(map))),
+							JSON.stringify(sorted(map)),
+						);
+					}
 				}
 				w.close();
 				done();
