@@ -1,5 +1,11 @@
 # watchpack
 
+## 2.9.3
+
+### Patch Changes
+
+- Let Bun clone lazy time info maps with `structuredClone`. (by [@alexander-akait](https://github.com/alexander-akait) in [#439](https://github.com/webpack/watchpack/pull/439))
+
 ## 2.9.2
 
 ### Patch Changes
